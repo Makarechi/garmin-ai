@@ -77,9 +77,10 @@ impl ModelGateway<'_> {
                     expected,
                 },
                 AgentIntent::Safety => WebChatModelReply::FixedNotice(urgent_notice(&language)),
-                AgentIntent::Question if let Some(answer) = command.capability_answer() => {
-                    WebChatModelReply::CapabilityAnswer { answer, expected }
-                }
+                AgentIntent::ProductHelp => WebChatModelReply::CapabilityAnswer {
+                    answer: command.capability_answer().ok_or(WebChatError::Database)?,
+                    expected,
+                },
                 AgentIntent::Question => {
                     answer = self
                         .answer_web_chat(

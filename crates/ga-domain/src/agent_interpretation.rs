@@ -27,6 +27,7 @@ pub enum AgentIntent {
     Close,
     Undo,
     Question,
+    ProductHelp,
     Clarify,
     Safety,
     Acknowledge,
@@ -40,6 +41,7 @@ impl AgentIntent {
             "close" => Self::Close,
             "undo" => Self::Undo,
             "question" => Self::Question,
+            "product_help" => Self::ProductHelp,
             "clarify" => Self::Clarify,
             "safety" => Self::Safety,
             "acknowledge" => Self::Acknowledge,
@@ -103,9 +105,14 @@ impl AgentInterpretation {
         let intent =
             AgentIntent::parse(&value["intent"]).ok_or(InterpretationError::InvalidResponse)?;
         let capability_answer = value["capability_answer"].as_str().map(str::trim);
+        // A personal question still needs evidence if the model also drafted an answer.
+        let capability_answer = capability_answer.filter(|_| intent != AgentIntent::Question);
+        if intent == AgentIntent::ProductHelp && capability_answer.is_none() {
+            return Err(InterpretationError::InvalidResponse);
+        }
         if let Some(answer) = capability_answer
             && (answer.is_empty()
-                || intent != AgentIntent::Question
+                || intent != AgentIntent::ProductHelp
                 || ["target_event_id", "target_question_id", "clarification"]
                     .iter()
                     .any(|field| !value[*field].is_null())

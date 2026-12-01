@@ -157,8 +157,18 @@ impl Sender for CapabilityModel {
                     .as_str()
                     .is_some_and(|instruction| instruction.contains("/history opens the diary"))
             );
-            json!({"intent":"question","confidence":0.97,
-                "response_language":self.language,"capability_answer":self.answer})
+            let intent = if self.answer.is_some() {
+                "product_help"
+            } else {
+                "question"
+            };
+            let draft = if self.question == STRESS_RU {
+                Some("Вы можете записывать стресс в дневник.")
+            } else {
+                self.answer
+            };
+            json!({"intent":intent,"confidence":0.97,
+                "response_language":self.language,"capability_answer":draft})
         };
         let response = json!({"status":"completed","steps":[{"type":"model_output",
             "content":[{"type":"text","text":result.to_string()}]}]});

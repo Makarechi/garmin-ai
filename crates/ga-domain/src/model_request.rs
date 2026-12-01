@@ -47,10 +47,13 @@ fn conversation_interpretation() -> Result<&'static [u8], ModelSchemaError> {
     DOCUMENT
         .get_or_init(|| {
             let mut schema: Value = serde_json::from_slice(INTERPRETATION).ok()?;
+            let intent = &mut schema["properties"]["intent"];
+            intent["enum"].as_array_mut()?.push(json!("product_help"));
+            intent["description"] = json!("Use question for personal data or history. Use product_help only for explicit questions about the assistant's features, commands or usage.");
             schema["properties"].as_object_mut()?.insert(
                 "capability_answer".into(),
                 json!({"anyOf":[{"type":"string","minLength":1,"maxLength":900},{"type":"null"}],
-                       "description":"An answer about the assistant's documented features only, in the response language."}),
+                       "description":"Only for product_help. For a personal question return null even when there are no measurements attached to the message."}),
             );
             serde_json::to_vec(&schema).ok()
         })
