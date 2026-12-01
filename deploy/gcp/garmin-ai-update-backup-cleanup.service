@@ -1,0 +1,15 @@
+[Unit]
+Description=Remove update backups superseded by a verified Garmin AI daily backup
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+Environment=DOCKER_HOST=unix:///var/run/docker.sock
+ExecStart=/usr/bin/flock -n -E 0 /run/lock/garmin-ai-release-cleanup.lock /usr/local/lib/garmin-ai/prune-update-backups.sh --apply
+TimeoutStartSec=2min
+UMask=0077
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/run/lock

@@ -114,3 +114,30 @@ maintenance, disable the timer and wait for any active service to finish:
 sudo systemctl disable --now garmin-ai-release-cleanup.timer
 sudo systemctl stop garmin-ai-release-cleanup.service
 ```
+
+## Optional removal of update backups
+
+On the dedicated GCP host, install this separate hourly timer if the daily
+backup should replace manual backups made during updates. The worker's
+`GA_BACKUP_KEEP_DAILY` setting controls how many daily archives it keeps.
+
+Run these commands from the extracted bundle. Preview first, then enable the
+timer on the host that should apply this policy.
+
+```sh
+sudo install -D -m 0755 deploy/gcp/prune-update-backups.sh /usr/local/lib/garmin-ai/prune-update-backups.sh
+sudo /usr/local/lib/garmin-ai/prune-update-backups.sh --preview
+sudo install -m 0644 deploy/gcp/garmin-ai-update-backup-cleanup.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now garmin-ai-update-backup-cleanup.timer
+```
+
+The check uses the running worker's backup directory and the completed daily
+job's verification record. It removes older encrypted archives bearing the
+installer's `manual-<UTC timestamp>-<pid>.enc` name or a recognized historical
+predeploy, cutover, before-update or pre-hotfix name. A manual archive created
+or changed after the daily job became due is kept for the next successful
+daily backup. Links, subdirectories and custom names are outside this policy.
+An unhealthy rollout or a missing or changed daily archive prevents deletion.
+Hold the documented deployment lock across updates. To stop the policy, run
+`sudo systemctl disable --now garmin-ai-update-backup-cleanup.timer`.
