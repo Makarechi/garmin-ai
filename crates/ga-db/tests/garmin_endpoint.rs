@@ -157,6 +157,9 @@ async fn commits_observation_freshness_and_history_under_the_live_job() -> Resul
     };
     sqlx::query("INSERT INTO app_state(key,value) VALUES('account:garmin',jsonb_build_object('fingerprint',$1::text))")
         .bind(ACCOUNT).execute(&run.inspect).await?;
+    sqlx::query("UPDATE module_configs SET collection_enabled=true WHERE pack_key='wellbeing'")
+        .execute(&run.inspect)
+        .await?;
     let day = run.clock.date();
     let initial: StoredInstant = run.clock.try_into()?;
     let lease = run.enqueue(day, run.clock, true).await?;
@@ -279,12 +282,24 @@ async fn commits_observation_freshness_and_history_under_the_live_job() -> Resul
     sqlx::query("DROP TRIGGER stop_endpoint_window ON app_state")
         .execute(&run.inspect)
         .await?;
+    // A cold index write can take longer than the short control-query budget.
+    sqlx::raw_sql(
+        "CREATE FUNCTION slow_sample_write() RETURNS trigger LANGUAGE plpgsql AS
+         $$ BEGIN PERFORM pg_sleep(0.9); RETURN NEW; END $$;
+         CREATE TRIGGER slow_sample_write BEFORE INSERT ON measurement_revisions
+         FOR EACH ROW EXECUTE FUNCTION slow_sample_write();",
+    )
+    .execute(&run.inspect)
+    .await?;
     assert_eq!(
         run.database
             .publish_garmin_endpoint(Fixture::request(&lease, original, initial))
             .await?,
         EndpointPublication::Published(DocumentStatus::Normalized)
     );
+    sqlx::query("DROP TRIGGER slow_sample_write ON measurement_revisions")
+        .execute(&run.inspect)
+        .await?;
     assert_eq!(run.state(&key).await?["status"], "normalized");
     assert_eq!(run.state(&key).await?["source_ref"], original.to_string());
     assert_eq!(
@@ -346,7 +361,8 @@ async fn commits_observation_freshness_and_history_under_the_live_job() -> Resul
     sqlx::query(
         "INSERT INTO module_configs(id,owner_id,pack_key,tracking_enabled,collection_enabled,
          reminders_enabled,visible,llm_enabled,settings,revision)
-         SELECT gen_random_uuid(),id,'wellbeing',false,false,false,false,false,'{}',1 FROM people",
+         SELECT gen_random_uuid(),id,'wellbeing',false,false,false,false,false,'{}',1 FROM people
+         ON CONFLICT (owner_id,pack_key) DO UPDATE SET collection_enabled=false",
     )
     .execute(&run.inspect)
     .await?;
