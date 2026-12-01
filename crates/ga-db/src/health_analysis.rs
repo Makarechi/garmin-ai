@@ -15,6 +15,7 @@ mod read_daily;
 mod running;
 mod series;
 mod stress;
+mod stress_day;
 pub use series::SeriesReadError;
 mod sleep_analysis;
 mod sleep_review;
@@ -28,7 +29,7 @@ pub use model_daily::{
     DailyAnalysisAccess, DailyAnalysisEvidence, DailyAnalysisQuery, EVENT_WINDOWS, HEALTH_RANGE,
     HEALTH_SNAPSHOT, INSIGHTS_LIST, LAGGED_ASSOCIATION, METRIC_SERIES, MIGRAINE_WINDOWS,
     PERIOD_COMPARISON, PERSONAL_BASELINE, RUNNING_EFFICIENCY, SLEEP_ANALYSIS, SLEEP_REVIEW,
-    STRESS_HOURS, WELLBEING_OBSERVATIONS,
+    STRESS_DAY, STRESS_HOURS, WELLBEING_OBSERVATIONS,
 };
 pub use read_daily::DailyHealthReader;
 pub use sleep_analysis::NapPolicy;
