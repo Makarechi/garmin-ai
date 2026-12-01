@@ -5,7 +5,9 @@ use std::{error::Error, fmt, sync::Arc, time::Duration};
 use ga_archive::{Archive, PutLimits};
 
 use ga_domain::{
-    event_input::known_timezone, garmin_health::HealthReplacement, timestamp::StoredInstant,
+    event_input::known_timezone,
+    garmin_health::{HealthReplacement, replacement_channels},
+    timestamp::StoredInstant,
 };
 use serde_json::Value;
 use sqlx::{Postgres, Transaction};
@@ -416,6 +418,15 @@ async fn publish(
     endpoint: &Endpoint,
     request: &PublishEndpoint<'_>,
 ) -> Result<EndpointPublication, EndpointError> {
+    if !replacement_channels(&endpoint.name).is_empty() {
+        // Cold indexes can make a batch of Garmin samples slower than a control query.
+        // Lock waits stay short, and the publication transaction still expires in 30s.
+        sqlx::query(
+            "SELECT set_config('statement_timeout','10s',true), set_config('lock_timeout','750ms',true)",
+        )
+        .execute(&mut **txn)
+        .await?;
+    }
     let status = Database::apply_activity_in(
         txn,
         ApplyActivity {
