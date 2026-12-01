@@ -20,6 +20,7 @@ on:
       - "crates/ga-app/Cargo.toml"
       - "crates/ga-db/schema-revision.txt"
       - "tests/test_release_bundle.py"
+      - "tests/check_update_backup_cleanup.sh"
       - "tests/test_rust_notices.py"
       - "pyproject.toml"
       - "uv.lock"
@@ -44,6 +45,7 @@ on:
       - "crates/ga-app/Cargo.toml"
       - "crates/ga-db/schema-revision.txt"
       - "tests/test_release_bundle.py"
+      - "tests/check_update_backup_cleanup.sh"
       - "tests/test_rust_notices.py"
       - "pyproject.toml"
       - "uv.lock"
@@ -85,6 +87,8 @@ jobs:
       - run: uv sync --locked
       - name: Check packaging and installer rules
         run: uv run --locked pytest -q tests/test_release_bundle.py tests/test_rust_notices.py
+      - name: Check update backup retention
+        run: bash tests/check_update_backup_cleanup.sh
       - name: Install and restart a source-free native bundle
         run: bash scripts/smoke_release_install.sh
       - name: Check out the frozen historical schema fixture

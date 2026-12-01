@@ -560,6 +560,7 @@ def test_release_compose_resolves_to_the_pinned_image_without_source(tmp_path, m
             assert service["logging"]["options"] == {"max-file": "2", "max-size": "5m"}
         assert os.access(root / "deploy/gcp/bootstrap.sh", os.X_OK)
         assert os.access(root / "deploy/gcp/install-native-cleanup.sh", os.X_OK)
+        assert os.access(root / "deploy/gcp/prune-update-backups.sh", os.X_OK)
         with (root / ".env").open("a") as settings:
             settings.write(
                 "COMPOSE_PROFILES=garmin-web-auth\nGA_GARMIN_AUTH_HOST=synthetic.example\n"

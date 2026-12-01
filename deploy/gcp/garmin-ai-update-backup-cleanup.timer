@@ -1,0 +1,9 @@
+[Unit]
+Description=Check hourly for superseded Garmin AI update backups
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target

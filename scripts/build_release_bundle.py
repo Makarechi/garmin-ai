@@ -49,6 +49,9 @@ CONTENTS = (
     "deploy/gcp/garmin-ai-release-cleanup-native.service",
     "deploy/gcp/garmin-ai-release-cleanup.timer",
     "deploy/gcp/install-native-cleanup.sh",
+    "deploy/gcp/garmin-ai-update-backup-cleanup.service",
+    "deploy/gcp/garmin-ai-update-backup-cleanup.timer",
+    "deploy/gcp/prune-update-backups.sh",
     "docs/gcp-deployment.md",
     "docs/release-cleanup.md",
     "migration/cutover-runbook.md",
@@ -286,6 +289,7 @@ def build_bundle(
                         "install.sh",
                         "deploy/gcp/bootstrap.sh",
                         "deploy/gcp/install-native-cleanup.sh",
+                        "deploy/gcp/prune-update-backups.sh",
                     }
                     _add(tar, f"{prefix}/{name}", data, 0o755 if executable else 0o644)
                 _add(
