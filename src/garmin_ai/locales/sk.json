@@ -1,4 +1,6 @@
 {
+  "agent.stress_day.no_measurements": "Za toto obdobie nie sú dostupné synchronizované merania stresu z Garminu.",
+  "agent.stress_day.none_elevated": "Žiadne zo zaznamenaných meraní stresu z Garminu nedosiahlo 51 zo 100.",
   "tracker.value_clarification": "Upresnite hodnotu záznamu oddelene od dátumu a času. Nič sa neuložilo.",
   "tracker.fact_context_clarification": "Upresnite, či sa to stalo vám, a uveďte podrobnosti. Nič sa neuložilo.",
   "evidence.sleep.start": "Začiatok spánku podľa Garminu",

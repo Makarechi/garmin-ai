@@ -1,4 +1,6 @@
 {
+  "agent.stress_day.no_measurements": "За этот период нет синхронизированных показаний стресса Garmin.",
+  "agent.stress_day.none_elevated": "Среди записанных показаний стресса Garmin ни одно не достигло 51 из 100.",
   "onboarding.title": "Настройте личный дневник",
   "onboarding.no_sources": "Настройку можно завершить без подключения источника данных.",
   "onboarding.complete": "Настройка завершена.",

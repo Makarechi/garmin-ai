@@ -1,4 +1,6 @@
 {
+  "agent.stress_day.no_measurements": "No synced Garmin stress readings are available for this period.",
+  "agent.stress_day.none_elevated": "None of the recorded Garmin stress readings reached 51/100.",
   "onboarding.title": "Set up your personal tracker",
   "onboarding.no_sources": "You can finish setup without connecting a data source.",
   "onboarding.complete": "Setup is complete.",

@@ -14,7 +14,7 @@ use crate::{
     system_metrics::SystemMetricVersion,
 };
 
-const BATCH_ROWS: usize = 512;
+const BATCH_ROWS: usize = 64;
 const MAX_HISTORY: usize = 1_000;
 
 pub(super) async fn publish_measurements(
@@ -26,6 +26,12 @@ pub(super) async fn publish_measurements(
 ) -> Result<bool, DocumentError> {
     let mut changed = false;
     for chunk in samples.chunks(BATCH_ROWS) {
+        // Explicit bounds let Timescale prune historical chunks before the two joins.
+        // Garmin can send observations out of order or restart the clock for another metric.
+        let first = chunk[0].instant;
+        let (start, end) = chunk.iter().fold((first, first), |(start, end), sample| {
+            (start.min(sample.instant), end.max(sample.instant))
+        });
         let incoming: Vec<_> = chunk.iter().enumerate().map(|(ordinal, sample)| {
             let instant = sample.instant.to_string();
             let version = versions
@@ -51,7 +57,8 @@ pub(super) async fn publish_measurements(
                 ORDER BY ts, metric, ordinal DESC
              ), publishable AS MATERIALIZED (
                 SELECT candidate.* FROM current_candidates AS candidate
-                LEFT JOIN measurements AS current ON current.ts = candidate.ts
+                LEFT JOIN measurements AS current ON current.ts BETWEEN $9 AND $10
+                    AND current.ts = candidate.ts
                     AND current.metric = candidate.metric AND current.source = $3
                 WHERE current.ingested_at IS NULL OR current.ingested_at <= $5
              ), removed_owner AS (
@@ -81,7 +88,8 @@ pub(super) async fn publish_measurements(
              )
              SELECT EXISTS (
                 SELECT 1 FROM received AS candidate
-                LEFT JOIN measurements AS previous ON previous.ts = candidate.ts
+                LEFT JOIN measurements AS previous ON previous.ts BETWEEN $9 AND $10
+                    AND previous.ts = candidate.ts
                     AND previous.metric = candidate.metric AND previous.source = $3
                 WHERE (previous.ingested_at IS NULL OR previous.ingested_at <= $5)
                   AND ($6::timestamptz IS NULL OR candidate.ts < $6 OR candidate.ts >= $7
@@ -98,6 +106,8 @@ pub(super) async fn publish_measurements(
         .bind(attestation.map(|proof| OffsetDateTime::from(proof.start())))
         .bind(attestation.map(|proof| OffsetDateTime::from(proof.end())))
         .bind(attestation.map(HealthReplacement::metrics))
+        .bind(OffsetDateTime::from(start))
+        .bind(OffsetDateTime::from(end))
         .fetch_one(&mut **txn)
         .await?;
         changed |= altered;

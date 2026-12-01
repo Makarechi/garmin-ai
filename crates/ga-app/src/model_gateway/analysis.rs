@@ -1,5 +1,6 @@
 mod diary;
 mod sleep_review;
+mod stress_day;
 pub use diary::DiaryAnalysisTools;
 pub(crate) use sleep_review::sleep_review_period;
 
@@ -10,7 +11,8 @@ use ga_db::{
     diary::{DefinitionReadFence, EVENT_DEFINITIONS, TimelineReadFence},
     health_analysis::{
         COFFEE_SLEEP, DATA_FRESHNESS, DailyAnalysisEvidence, EVENT_WINDOWS, INSIGHTS_LIST,
-        MIGRAINE_WINDOWS, SLEEP_ANALYSIS, SLEEP_REVIEW, TIMELINE, WELLBEING_OBSERVATIONS,
+        MIGRAINE_WINDOWS, SLEEP_ANALYSIS, SLEEP_REVIEW, STRESS_DAY, TIMELINE,
+        WELLBEING_OBSERVATIONS,
         generic::{GENERIC_ANALYSIS, GenericAnalysisEvidence},
     },
     resource_catalog::{CatalogEvidence, RESOURCE_CATALOG},
@@ -380,7 +382,8 @@ where
                 item["tool"] == SLEEP_REVIEW
                     && item["result"]["algorithm_version"] == "sleep-review-v1"
             });
-        if turn > 0 && !point && !sleep_only && !quality_loaded {
+        let stress_day_only = matches!(evidence.as_slice(), [item] if item["tool"] == STRESS_DAY && item["result"]["status"].is_string());
+        if turn > 0 && !point && !sleep_only && !stress_day_only && !quality_loaded {
             let remaining = budget.remaining(Instant::now())?;
             if let Some((report, ready)) = tokio::time::timeout(remaining, tools.quality_report())
                 .await
@@ -421,7 +424,11 @@ where
             !replaying
                 || matches!(
                     name,
-                    "events" | EVENT_DEFINITIONS | DATA_FRESHNESS | WELLBEING_OBSERVATIONS
+                    "events"
+                        | EVENT_DEFINITIONS
+                        | DATA_FRESHNESS
+                        | WELLBEING_OBSERVATIONS
+                        | STRESS_DAY
                 )
         };
         let descriptions: Vec<_> = if answer_only {
@@ -545,6 +552,23 @@ where
             return Ok(AnalysisResult::Answer {
                 language: language.clone(),
                 narrative: Some(sleep_review::unverified_explanation(&language).to_owned()),
+                numbers: Vec::new(),
+                timestamps: Vec::new(),
+                freshness: None,
+                used_evidence: evidence,
+                tracker_versions,
+                schema_versions,
+            });
+        }
+        if stress_day_only
+            && matches!(
+                action,
+                Err(AnalysisStepError::UnverifiedNarrative | AnalysisStepError::Claim(_))
+            )
+        {
+            return Ok(AnalysisResult::Answer {
+                language: response_language,
+                narrative: None,
                 numbers: Vec::new(),
                 timestamps: Vec::new(),
                 freshness: None,
@@ -749,6 +773,7 @@ pub(crate) fn format_analysis_answer(
     let body = [
         freshness.unwrap_or_default(),
         sleep,
+        stress_day::render(evidence, language, narrative.is_some()),
         narrative.unwrap_or_default(),
         numbers.join("\n"),
         timestamps.join("\n"),
@@ -757,6 +782,9 @@ pub(crate) fn format_analysis_answer(
     .filter(|part| !part.is_empty())
     .collect::<Vec<_>>()
     .join("\n\n");
+    if !evidence.is_empty() && evidence.iter().all(|item| item["tool"] == STRESS_DAY) {
+        return body;
+    }
     let message = |key| catalog_text(language, key).unwrap_or_default();
     let mut sources = Vec::new();
     if evidence.iter().any(|item| {

@@ -47,7 +47,10 @@ pub async fn publish_telegram_interpretation(
     let result = if command.confidence() < 0.85
         && !matches!(
             intent,
-            AgentIntent::Question | AgentIntent::Clarify | AgentIntent::Safety
+            AgentIntent::Question
+                | AgentIntent::ProductHelp
+                | AgentIntent::Clarify
+                | AgentIntent::Safety
         ) {
         Err(TelegramDiaryCommitError::ClarificationRequired)
     } else {
@@ -110,10 +113,11 @@ pub async fn publish_telegram_interpretation(
                     .await?;
                 return Ok(DiaryReplyOutcome::Published);
             }
-            AgentIntent::Question => {
-                let Some(answer) = command.capability_answer() else {
-                    return Ok(DiaryReplyOutcome::NeedsAnalysis);
-                };
+            AgentIntent::Question => return Ok(DiaryReplyOutcome::NeedsAnalysis),
+            AgentIntent::ProductHelp => {
+                let answer = command
+                    .capability_answer()
+                    .ok_or(TelegramDiaryCommitError::Reply)?;
                 database
                     .publish_telegram_capability_answer(lease, expected, |envelope| {
                         text_reply(envelope, answer)

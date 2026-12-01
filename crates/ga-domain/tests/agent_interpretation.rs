@@ -23,14 +23,20 @@ fn rejects_a_mutation_without_events_or_a_target() {
 
 #[test]
 fn capability_answers_cannot_carry_record_actions() -> Result<(), InterpretationError> {
-    let answer = json!({"intent":"question","confidence":0.97,
+    let answer = json!({"intent":"product_help","confidence":0.97,
         "response_language":"ja","capability_answer":" Garminのデータと日記を確認できます。 "});
     assert_eq!(
         AgentInterpretation::from_value(&answer)?.capability_answer(),
         Some("Garminのデータと日記を確認できます。")
     );
+    let mut personal = answer.clone();
+    personal["intent"] = json!("question");
+    let personal = AgentInterpretation::from_value(&personal)?;
+    assert_eq!(personal.intent(), AgentIntent::Question);
+    assert_eq!(personal.capability_answer(), None);
     for (field, value) in [
         ("intent", json!("safety")),
+        ("capability_answer", Value::Null),
         ("capability_answer", json!(" ")),
         ("capability_answer", json!("a".repeat(901))),
         ("clarification", json!("What record should I change?")),
@@ -97,6 +103,7 @@ fn matches_structured_commands_and_cross_field_validation() -> Result<(), Box<dy
             AgentIntent::Close => "close",
             AgentIntent::Undo => "undo",
             AgentIntent::Question => "question",
+            AgentIntent::ProductHelp => "product_help",
             AgentIntent::Clarify => "clarify",
             AgentIntent::Safety => "safety",
             AgentIntent::Acknowledge => "acknowledge",

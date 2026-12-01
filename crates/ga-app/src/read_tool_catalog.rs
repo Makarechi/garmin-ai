@@ -221,7 +221,7 @@ impl ReadTool {
                 &["event_type", "metric", "start", "end"][..],
             ),
             Self::StressHours => (
-                "Rank local clock hours by the share of observed Garmin stress time at score 51 or higher, with coverage and missing-hour limits. At most 31 days inclusive; diary entries are not required.",
+                "Identify recurring local-hour patterns across 3–31 days by the share of observed Garmin stress time at score 51 or higher. Each ranked hour requires at least three observed days and 50% coverage.",
                 "analysis_stress_by_hourArgs",
                 json!({"start":date("Start"),"end":date("End"),
                     "timezone":{"anyOf":[{"type":"string"},{"type":"null"}],"default":null,"title":"Timezone"}}),

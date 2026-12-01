@@ -14,6 +14,15 @@ const UNVERIFIED_SLEEP_REVIEW: &str = "Как я спал вчера и сего
 const SLEEP_INTERPRETATION: &str =
     "Сегодня сон был заметно дольше. Стоит понаблюдать за временем отхода ко сну.";
 
+const STRESS_RU: &str = "в какие часы я сегодня стресовал";
+const STRESS_SK: &str = "Kedy som bol dnes v strese?";
+const STRESS_EN: &str = "When did my stress level go up today?";
+const STRESS_ES: &str = "¿En qué momentos de hoy estuve bajo estrés?";
+
+fn stress_question(text: &str) -> bool {
+    matches!(text, STRESS_RU | STRESS_SK | STRESS_EN | STRESS_ES)
+}
+
 fn sleep_review_question(text: &str) -> bool {
     matches!(
         text,
@@ -101,6 +110,38 @@ impl Sender for CapabilityModel {
                 SLEEP_INTERPRETATION
             };
             json!({"answer":answer,"evidence_ids":[1],"response_language":"ru"})
+        } else if stress_question(self.question) && call > 0 {
+            assert_eq!(prompt["question"], self.question);
+            if call == 1 {
+                assert!(prompt["tools"].as_array().is_some_and(|tools| {
+                    tools
+                        .iter()
+                        .any(|tool| tool["name"] == "analysis_stress_intervals")
+                }));
+                let day = prompt["now"]
+                    .as_str()
+                    .and_then(|now| now.get(..10))
+                    .ok_or(ModelTransportError::InvalidConfiguration)?;
+                json!({"calls":[{"name":"analysis_stress_intervals","arguments_json":json!({"day":day}).to_string()}],"response_language":self.language})
+            } else {
+                assert_eq!(call, 2);
+                let read = &prompt["evidence"][0];
+                assert_eq!(read["tool"], "analysis_stress_intervals");
+                let expected_status = match self.question {
+                    STRESS_EN => "none_elevated",
+                    STRESS_ES => "no_measurements",
+                    _ => "elevated",
+                };
+                assert_eq!(read["result"]["status"], expected_status);
+                // Even when a model tries to put unsupported clock times in prose, the
+                // application can answer with the verified intervals.
+                let answer = match self.question {
+                    STRESS_ES => "No hay mediciones de Garmin para ese día.",
+                    STRESS_SK => "Hodinky počas týchto období namerali zvýšený fyziologický stres.",
+                    _ => "12:34",
+                };
+                json!({"answer":answer,"evidence_ids":[1],"response_language":self.language})
+            }
         } else if self.answer.is_none() && call == 1 {
             assert_eq!(prompt["question"], self.question);
             return Err(ModelTransportError::Unavailable {
@@ -116,8 +157,18 @@ impl Sender for CapabilityModel {
                     .as_str()
                     .is_some_and(|instruction| instruction.contains("/history opens the diary"))
             );
-            json!({"intent":"question","confidence":0.97,
-                "response_language":self.language,"capability_answer":self.answer})
+            let intent = if self.answer.is_some() {
+                "product_help"
+            } else {
+                "question"
+            };
+            let draft = if self.question == STRESS_RU {
+                Some("Вы можете записывать стресс в дневник.")
+            } else {
+                self.answer
+            };
+            json!({"intent":intent,"confidence":0.97,
+                "response_language":self.language,"capability_answer":draft})
         };
         let response = json!({"status":"completed","steps":[{"type":"model_output",
             "content":[{"type":"text","text":result.to_string()}]}]});
@@ -168,12 +219,13 @@ async fn publishes_multilingual_capability_answers_and_provider_errors()
     let database = Database::connect_lazy(&url).map_err(|_| "Invalid fixture connection")?;
     database.scenario_packs(owner_id, true).await?;
     sqlx::query(
-        "UPDATE module_configs SET llm_enabled=true WHERE owner_id=$1 AND pack_key='sleep'",
+        "UPDATE module_configs SET llm_enabled=true WHERE owner_id=$1 AND pack_key IN ('sleep','wellbeing')",
     )
     .bind(owner_id)
     .execute(&pool)
     .await?;
     seed_sleep_review(&pool, at.date()).await?;
+    seed_stress(&pool).await?;
     assert!(
         !database
             .replay_status(ga_db::replay::GARMIN_PARSER_VERSION)
@@ -207,14 +259,24 @@ async fn publishes_multilingual_capability_answers_and_provider_errors()
         (203, SLEEP_REVIEW_QUESTION, "ru", None),
         (204, REVOKED_SLEEP_REVIEW, "ru", None),
         (205, UNVERIFIED_SLEEP_REVIEW, "ru", None),
-        (206, "Сравни тестовый сон за прошлую неделю", "ru", None),
+        (207, STRESS_RU, "ru", None),
+        (208, STRESS_SK, "sk", None),
+        (209, STRESS_EN, "en", None),
+        (210, STRESS_ES, "es", None),
+        (211, "Сравни тестовый сон за прошлую неделю", "ru", None),
     ] {
+        let message_at = match question {
+            STRESS_EN => "2024-02-20T10:00:00+01:00".parse::<StoredInstant>()?.into(),
+            STRESS_ES => "2024-02-21T10:00:00+01:00".parse::<StoredInstant>()?.into(),
+            STRESS_RU | STRESS_SK => "2024-02-19T10:00:00+01:00".parse::<StoredInstant>()?.into(),
+            _ => at,
+        };
         binding
             .accept_polled_update(
                 &mut runtime,
                 &json!({"update_id":id,"message":{
                     "message_id":id,"from":{"id":42},"chat":{"id":42,"type":"private"},
-                    "text":question,"date":at.unix_timestamp()
+                    "text":question,"date":message_at.unix_timestamp()
                 }}),
                 now,
                 false,
@@ -246,7 +308,11 @@ async fn publishes_multilingual_capability_answers_and_provider_errors()
             configured: &configured,
             gateway: &gateway,
             sender: &sender,
-            timezone: "UTC",
+            timezone: if stress_question(question) {
+                "Europe/Bratislava"
+            } else {
+                "UTC"
+            },
             locale: "en",
         };
         let measured_start =
@@ -340,16 +406,31 @@ async fn publishes_multilingual_capability_answers_and_provider_errors()
             }
             assert!(body.contains("Больше сна, чем в предыдущую ночь — 2 ч 0 мин"));
             assert!(body.contains("Медианная длительность сна — 7 ч 0 мин"));
+        } else if stress_question(question) {
+            if matches!(question, STRESS_RU | STRESS_SK) {
+                assert!(body.contains("00:01–00:06, 00:09, 09:00–09:03"), "{body}");
+                assert!(body.contains("Garmin ≥ 51/100"), "{body}");
+            } else if question == STRESS_EN {
+                assert!(body.contains("None of the recorded"), "{body}");
+            } else {
+                assert!(body.contains("No hay mediciones de Garmin"), "{body}");
+            }
+            assert!(!body.contains("12:34") && !body.contains("/newtracker"));
         } else {
             let expected =
                 answer.unwrap_or("Сервис модели временно недоступен (Gemini, HTTP 503).");
             assert_eq!(body, expected);
         }
         assert!(completed);
-        assert_eq!(protected, answer.is_some() || sleep_review);
+        assert_eq!(
+            protected,
+            answer.is_some() || sleep_review || stress_question(question)
+        );
         assert_eq!(
             sender.calls.load(Ordering::SeqCst),
-            if answer.is_some() || sleep_review {
+            if stress_question(question) {
+                3
+            } else if answer.is_some() || sleep_review {
                 1
             } else {
                 2
@@ -365,6 +446,60 @@ async fn publishes_multilingual_capability_answers_and_provider_errors()
             .await?
             .ok_or("Expected a queued reply")?;
         assert_eq!(claim.outbox_id, reply);
+        if question == STRESS_RU {
+            // A Garmin correction between queuing and sending must invalidate the old intervals.
+            sqlx::query("UPDATE measurements SET value=40 WHERE metric='stress_score' AND ts='2024-02-19 08:03:00Z'").execute(&pool).await?;
+            assert_eq!(
+                database
+                    .dispatch_telegram_outbox_reply(destination(), 42, claim, &[], |_| async {
+                        panic!("An interval corrected after the answer was queued must not be sent")
+                    })
+                    .await?,
+                ReplyDispatchResult::Cancelled
+            );
+            sqlx::query("UPDATE measurements SET value=89 WHERE metric='stress_score' AND ts='2024-02-19 08:03:00Z'").execute(&pool).await?;
+            continue;
+        }
+        if matches!(question, STRESS_EN | STRESS_ES) {
+            let parser = ga_db::replay::GARMIN_PARSER_VERSION;
+            if question == STRESS_EN {
+                // Finish the unrelated replay, then fail the current-version sample owner.
+                sqlx::query(
+                    "UPDATE source_payloads SET parser_version=$1
+                     WHERE endpoint='sleep' AND parser_version=$1-1",
+                )
+                .bind(parser)
+                .execute(&pool)
+                .await?;
+                sqlx::query(
+                    "WITH failed AS (UPDATE source_payloads SET status='error'
+                         WHERE endpoint='stress' AND source_key='2024-02-20' RETURNING id)
+                     INSERT INTO app_state(key,value) SELECT concat('ingest-meta:',id),
+                         jsonb_build_object('failed_parser_version',$1::integer) FROM failed",
+                )
+                .bind(parser)
+                .execute(&pool)
+                .await?;
+            } else {
+                // A failed import for an empty day also invalidates a queued no-data answer.
+                sqlx::query(
+                    "INSERT INTO app_state(key,value) VALUES ('ingest:garmin_connect:stress:2024-02-21',
+                         jsonb_build_object('status','error'))",
+                )
+                .execute(&pool)
+                .await?;
+            }
+            assert!(database.replay_status(parser).await?.ready);
+            assert_eq!(
+                database
+                    .dispatch_telegram_outbox_reply(destination(), 42, claim, &[], |_| async {
+                        panic!("A failed source must not be sent even when the archive is current")
+                    })
+                    .await?,
+                ReplyDispatchResult::Cancelled
+            );
+            continue;
+        }
         if question == REVOKED_SLEEP_REVIEW {
             sqlx::query("UPDATE module_configs SET llm_enabled=false WHERE owner_id=$1 AND pack_key='sleep'")
                 .bind(owner_id)
@@ -499,5 +634,23 @@ async fn seed_sleep_review(pool: &PgPool, today: time::Date) -> Result<(), sqlx:
     .bind(ga_db::replay::GARMIN_PARSER_VERSION)
     .execute(pool)
     .await?;
+    Ok(())
+}
+
+async fn seed_stress(pool: &PgPool) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "WITH raw AS (
+             INSERT INTO source_payloads (id,source,endpoint,source_key,payload_hash,archive_key,parser_version,status)
+             SELECT gen_random_uuid(),'garmin_connect','stress',day,repeat('c',64),'synthetic/stress.json',$1,'normalized'
+             FROM unnest(ARRAY['2024-02-18','2024-02-19','2024-02-20']) AS d(day) RETURNING id, source_key
+         ), readings(day, clock, score) AS (VALUES
+             ('2024-02-18','23:59',89),('2024-02-19','00:01',51),('2024-02-19','00:06',72),
+             ('2024-02-19','00:07',50),('2024-02-19','00:09',80),('2024-02-19','09:00',90),
+             ('2024-02-19','09:03',89),('2024-02-19','10:01',99),('2024-02-20','07:00',20)
+         ) INSERT INTO measurements(ts, local_date, metric, source, value, unit, quality, source_ref, details)
+         SELECT (day::date + clock::time) AT TIME ZONE 'Europe/Bratislava',day::date,
+                'stress_score','garmin_connect',score,'score','observed',raw.id,'{}'
+         FROM readings JOIN raw ON raw.source_key=day",
+    ).bind(ga_db::replay::GARMIN_PARSER_VERSION).execute(pool).await?;
     Ok(())
 }

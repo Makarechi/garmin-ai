@@ -9,8 +9,8 @@ use ga_db::{
         DEVICE_HISTORY, DailyAnalysisAccess, DailyAnalysisEvidence, DailyAnalysisQuery,
         EVENT_WINDOWS, HEALTH_RANGE, HEALTH_SNAPSHOT, HealthAnalysisError, INSIGHTS_LIST,
         LAGGED_ASSOCIATION, METRIC_SERIES, MIGRAINE_WINDOWS, PERIOD_COMPARISON, PERSONAL_BASELINE,
-        RUNNING_EFFICIENCY, SLEEP_ANALYSIS, SLEEP_REVIEW, STRESS_HOURS, TIMELINE, TimelineError,
-        WELLBEING_OBSERVATIONS,
+        RUNNING_EFFICIENCY, SLEEP_ANALYSIS, SLEEP_REVIEW, STRESS_DAY, STRESS_HOURS, TIMELINE,
+        TimelineError, WELLBEING_OBSERVATIONS,
         generic::{GENERIC_ANALYSIS, GenericAnalysisError, GenericAnalysisEvidence},
     },
     resource_catalog::{CatalogError, RESOURCE_CATALOG, ResourcePage},
@@ -55,6 +55,13 @@ static RUNNING: LazyLock<Value> = LazyLock::new(|| model_description(ReadTool::R
 static ACTIVITY_LIST: LazyLock<Value> = LazyLock::new(|| model_description(ReadTool::Activities));
 static DETAILS: LazyLock<Value> = LazyLock::new(|| model_description(ReadTool::ActivityDetails));
 static DEVICES: LazyLock<Value> = LazyLock::new(|| model_description(ReadTool::DeviceHistory));
+static STRESS_INTERVALS: LazyLock<Value> = LazyLock::new(|| {
+    json!({
+        "name":STRESS_DAY,
+        "description":"When was my stress elevated on a specific day? Read synced Garmin physiological stress intervals at score 51 or higher, including isolated readings. Pass the owner's local calendar date. No diary entries are needed.",
+        "schema":{"type":"object","properties":{"day":{"type":"string","format":"date"}},"required":["day"],"additionalProperties":false}
+    })
+});
 static STRESS: LazyLock<Value> = LazyLock::new(|| model_description(ReadTool::StressHours));
 static WELLBEING: LazyLock<Value> =
     LazyLock::new(|| model_description(ReadTool::WellbeingObservations));
@@ -250,6 +257,10 @@ impl<'a> DiaryAnalysisTools<'a> {
                 ]);
             }
             if access.wellbeing {
+                offered.push(OfferedReadTool {
+                    name: STRESS_DAY,
+                    description: &STRESS_INTERVALS,
+                });
                 offered.push(OfferedReadTool {
                     name: STRESS_HOURS,
                     description: &STRESS,
@@ -453,9 +464,9 @@ fn health_read_failure(
     error: HealthAnalysisError,
 ) -> Result<Option<AnalysisToolRead>, AnalysisReadError> {
     match error {
-        HealthAnalysisError::Storage(_) | HealthAnalysisError::Database => {
-            Err(AnalysisReadError::Unavailable)
-        }
+        HealthAnalysisError::Storage(_)
+        | HealthAnalysisError::Database
+        | HealthAnalysisError::UnverifiedProjection => Err(AnalysisReadError::Unavailable),
         HealthAnalysisError::ReplayPending => Err(AnalysisReadError::ReplayPending),
         _ => Ok(None),
     }

@@ -46,7 +46,17 @@ async fn publishes_health_data_and_retains_history_atomically() -> Result<(), Bo
     .bind(&account).execute(&inspect).await?;
     let root = tempfile::tempdir()?;
     let archive = Arc::new(Archive::open(&root.path().canonicalize()?.join("raw"))?);
-    for step in serde_json::from_str::<Vec<Value>>(FIXTURES)? {
+    let mut fixtures = serde_json::from_str::<Vec<Value>>(FIXTURES)?;
+    let stress_start = 1_798_761_600_000_i64;
+    let points: Vec<_> = (0..400)
+        .rev()
+        .map(|n| [stress_start + n * 180_000, 55])
+        .collect();
+    fixtures.push(serde_json::json!({
+        "endpoint":"stress","day":"2027-01-01","second":100,"status":"normalized",
+        "payload":{"stressValuesArray":points}
+    }));
+    for step in fixtures {
         let endpoint = step["endpoint"]
             .as_str()
             .ok_or("Missing synthetic endpoint")?;
@@ -125,5 +135,13 @@ async fn publishes_health_data_and_retains_history_atomically() -> Result<(), Bo
     .fetch_one(&inspect)
     .await?;
     assert_eq!((current, newest), (82.0, true));
+    let samples: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM measurements m JOIN source_payloads raw ON m.source_ref=raw.id
+         WHERE raw.source='garmin_connect' AND raw.endpoint='stress' AND raw.source_key='2027-01-01'
+           AND m.metric='stress_score' AND m.value=55",
+    )
+    .fetch_one(&inspect)
+    .await?;
+    assert_eq!(samples, 400);
     Ok(())
 }

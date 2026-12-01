@@ -62,6 +62,7 @@ const COFFEE_MODEL_PACKS: &[&str] = &["caffeine", "sleep"];
 pub const METRIC_SERIES: &str = "metric_series";
 pub const RUNNING_EFFICIENCY: &str = "analysis_running_efficiency";
 const RUNNING_MODEL_PACKS: &[&str] = &["training", "sleep", "wellbeing"];
+pub const STRESS_DAY: &str = "analysis_stress_intervals";
 pub const STRESS_HOURS: &str = "analysis_stress_by_hour";
 pub const MIGRAINE_WINDOWS: &str = "analysis_migraine_windows";
 pub const WELLBEING_OBSERVATIONS: &str = "wellbeing_observations";
@@ -152,6 +153,8 @@ pub enum DailyAnalysisQuery {
         #[serde(default = "default_hr_max")]
         hr_max: Number,
     },
+    #[serde(rename = "analysis_stress_intervals")]
+    StressDay { day: String },
     #[serde(rename = "analysis_stress_by_hour")]
     StressHours {
         start: String,
@@ -234,6 +237,18 @@ impl DailyAnalysisQuery {
         }
         if !health_allowed(txn, context).await? {
             return Ok(None);
+        }
+        if let Self::StressDay { day } = self {
+            let Some(at) = checked_at else {
+                return Ok(None);
+            };
+            if !model_packs_allowed(txn, context.binding().owner_id, &["wellbeing"]).await? {
+                return Ok(None);
+            }
+            let timezone = owner_timezone(txn, configured_timezone).await?;
+            return super::stress_day::stress_day_in(txn, parse_day(day)?, &timezone, at)
+                .await
+                .map(Some);
         }
         if matches!(self, Self::Freshness {}) {
             let Some(at) = checked_at else {
@@ -533,7 +548,9 @@ impl DailyAnalysisQuery {
             Self::Sleep { .. } | Self::SleepReview { .. } => {
                 return Err(HealthAnalysisError::SleepRange);
             }
-            Self::Freshness {} | Self::Wellbeing { .. } => return Ok(None),
+            Self::StressDay { .. } | Self::Freshness {} | Self::Wellbeing { .. } => {
+                return Ok(None);
+            }
         };
         Ok(Some(result))
     }
@@ -579,6 +596,7 @@ impl DailyAnalysisEvidence {
                 | DATA_FRESHNESS
                 | LAGGED_ASSOCIATION
                 | MIGRAINE_WINDOWS
+                | STRESS_DAY
                 | STRESS_HOURS
                 | RUNNING_EFFICIENCY
                 | HEALTH_SNAPSHOT
@@ -619,7 +637,7 @@ impl DailyAnalysisEvidence {
             DailyAnalysisQuery::Migraine { .. } | DailyAnalysisQuery::StressHours { .. } => {
                 (Some(timezone.into()), None)
             }
-            DailyAnalysisQuery::Freshness {} => {
+            DailyAnalysisQuery::StressDay { .. } | DailyAnalysisQuery::Freshness {} => {
                 let checked_at = result["checked_at"].as_str()?;
                 StoredInstant::from_python_isoformat(checked_at)?;
                 (Some(timezone.into()), Some(checked_at.into()))
@@ -644,6 +662,7 @@ impl DailyAnalysisEvidence {
             self.query,
             DailyAnalysisQuery::Sleep { .. }
                 | DailyAnalysisQuery::SleepReview { .. }
+                | DailyAnalysisQuery::StressDay { .. }
                 | DailyAnalysisQuery::Freshness {}
                 | DailyAnalysisQuery::Migraine { .. }
                 | DailyAnalysisQuery::StressHours { .. }
