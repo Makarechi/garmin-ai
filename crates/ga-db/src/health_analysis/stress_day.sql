@@ -18,5 +18,5 @@ WITH samples AS MATERIALIZED (
 )
 SELECT ts, CASE WHEN unit = 'score' AND quality = 'observed' AND value BETWEEN 0 AND 100
                 THEN value END AS score,
-       verified_sources.id IS NOT NULL AS verified
+       CASE WHEN samples.source_ref IS NOT NULL THEN verified_sources.id IS NOT NULL END AS verified
 FROM samples LEFT JOIN verified_sources ON id = source_ref ORDER BY ts

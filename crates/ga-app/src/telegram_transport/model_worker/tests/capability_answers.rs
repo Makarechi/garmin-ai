@@ -460,6 +460,46 @@ async fn publishes_multilingual_capability_answers_and_provider_errors()
             sqlx::query("UPDATE measurements SET value=89 WHERE metric='stress_score' AND ts='2024-02-19 08:03:00Z'").execute(&pool).await?;
             continue;
         }
+        if matches!(question, STRESS_EN | STRESS_ES) {
+            let parser = ga_db::replay::GARMIN_PARSER_VERSION;
+            if question == STRESS_EN {
+                // Finish the unrelated replay, then fail the current-version sample owner.
+                sqlx::query(
+                    "UPDATE source_payloads SET parser_version=$1
+                     WHERE endpoint='sleep' AND parser_version=$1-1",
+                )
+                .bind(parser)
+                .execute(&pool)
+                .await?;
+                sqlx::query(
+                    "WITH failed AS (UPDATE source_payloads SET status='error'
+                         WHERE endpoint='stress' AND source_key='2024-02-20' RETURNING id)
+                     INSERT INTO app_state(key,value) SELECT concat('ingest-meta:',id),
+                         jsonb_build_object('failed_parser_version',$1::integer) FROM failed",
+                )
+                .bind(parser)
+                .execute(&pool)
+                .await?;
+            } else {
+                // A failed import for an empty day also invalidates a queued no-data answer.
+                sqlx::query(
+                    "INSERT INTO app_state(key,value) VALUES ('ingest:garmin_connect:stress:2024-02-21',
+                         jsonb_build_object('status','error'))",
+                )
+                .execute(&pool)
+                .await?;
+            }
+            assert!(database.replay_status(parser).await?.ready);
+            assert_eq!(
+                database
+                    .dispatch_telegram_outbox_reply(destination(), 42, claim, &[], |_| async {
+                        panic!("A failed source must not be sent even when the archive is current")
+                    })
+                    .await?,
+                ReplyDispatchResult::Cancelled
+            );
+            continue;
+        }
         if question == REVOKED_SLEEP_REVIEW {
             sqlx::query("UPDATE module_configs SET llm_enabled=false WHERE owner_id=$1 AND pack_key='sleep'")
                 .bind(owner_id)

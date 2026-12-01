@@ -464,9 +464,9 @@ fn health_read_failure(
     error: HealthAnalysisError,
 ) -> Result<Option<AnalysisToolRead>, AnalysisReadError> {
     match error {
-        HealthAnalysisError::Storage(_) | HealthAnalysisError::Database => {
-            Err(AnalysisReadError::Unavailable)
-        }
+        HealthAnalysisError::Storage(_)
+        | HealthAnalysisError::Database
+        | HealthAnalysisError::UnverifiedProjection => Err(AnalysisReadError::Unavailable),
         HealthAnalysisError::ReplayPending => Err(AnalysisReadError::ReplayPending),
         _ => Ok(None),
     }

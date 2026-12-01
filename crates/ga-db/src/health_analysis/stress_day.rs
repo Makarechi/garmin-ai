@@ -21,7 +21,16 @@ pub(super) async fn stress_day_in(
         .next_day()
         .and_then(midnight)
         .ok_or(HealthAnalysisError::CalendarBoundary)?;
-    let samples: Vec<(OffsetDateTime, Option<f64>, bool)> =
+    let failed_capture: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT FROM app_state WHERE key=$1 AND value->>'status'='error')",
+    )
+    .bind(format!("ingest:garmin_connect:stress:{day}"))
+    .fetch_one(&mut **txn)
+    .await?;
+    if failed_capture {
+        return Err(HealthAnalysisError::UnverifiedProjection);
+    }
+    let samples: Vec<(OffsetDateTime, Option<f64>, Option<bool>)> =
         sqlx::query_as(include_str!("stress_day.sql"))
             .bind(start)
             .bind(end)
@@ -34,7 +43,10 @@ pub(super) async fn stress_day_in(
     }
     // A replay elsewhere does not invalidate observations owned by current Garmin
     // sources. Unversioned legacy readings still require the full readiness check.
-    if samples.iter().any(|sample| !sample.2) {
+    if samples.iter().any(|sample| sample.2 == Some(false)) {
+        return Err(HealthAnalysisError::UnverifiedProjection);
+    }
+    if samples.iter().any(|sample| sample.2.is_none()) {
         require_current_projection(txn).await?;
     }
     let mut runs: Vec<(OffsetDateTime, OffsetDateTime)> = Vec::new();
