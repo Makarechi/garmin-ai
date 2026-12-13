@@ -32,5 +32,6 @@ zeroize = "1.9.1"
 workspace = true
 
 [dev-dependencies]
+crc = "3.4.0"
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["io-util", "macros", "process", "rt"] }

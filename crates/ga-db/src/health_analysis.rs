@@ -14,6 +14,7 @@ mod migraine;
 mod read_daily;
 mod running;
 mod series;
+mod snore;
 mod stress;
 mod stress_day;
 pub use series::SeriesReadError;

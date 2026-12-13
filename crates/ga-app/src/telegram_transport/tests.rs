@@ -272,3 +272,34 @@ pub(super) async fn respond(
 
 mod poller;
 mod send;
+
+#[tokio::test]
+async fn snore_sends_protected_private_photo_to_local_stub() -> Result<(), Box<dyn Error>> {
+    for recipient in [123, 456] {
+        let (listener, transport) = bind().await?;
+        let server = async {
+            let (mut stream, _) = listener.accept().await?;
+            let mut bytes = Vec::new();
+            while !bytes.ends_with(b"--\r\n") || !bytes.windows(4).any(|s| s == b"\x89PNG") {
+                let mut incoming = [0; 4096];
+                let n = stream.read(&mut incoming).await?;
+                if n == 0 || bytes.len() > 8192 {
+                    return Err("bad request".into());
+                }
+                bytes.extend_from_slice(&incoming[..n]);
+            }
+            let request = String::from_utf8_lossy(&bytes);
+            assert!(request.contains("/sendPhoto "));
+            assert!(request.contains("name=\"chat_id\"\r\n\r\n123"));
+            assert!(request.contains("name=\"protect_content\"\r\n\r\ntrue"));
+            assert!(request.contains("image/png"));
+            respond(&mut stream,"200 OK",&[],&json!({"ok":true,"result":{"message_id":7,"chat":{"type":"private","id":recipient}}}).to_string()).await?;
+            Ok::<_, Box<dyn Error>>(())
+        };
+        let (received, result) =
+            tokio::join!(server, transport.send_snore_photo(123, b"\x89PNG".to_vec()));
+        received?;
+        assert_eq!(result.is_ok(), recipient == 123);
+    }
+    Ok(())
+}

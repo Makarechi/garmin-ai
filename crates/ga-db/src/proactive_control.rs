@@ -6,6 +6,7 @@ mod garmin_context;
 mod policy;
 mod question_delivery;
 mod question_selection;
+pub mod snore;
 mod tracker_checkins;
 mod trend_delivery;
 pub use budget::NotificationExclusions;
@@ -280,6 +281,10 @@ async fn cancel_pending(
     txn: &mut Transaction<'_, Postgres>,
     telegram: bool,
 ) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE app_state SET value=value || jsonb_build_object('status','cancelled'),updated_at=now()
+         WHERE key >= 'snore-photo:' AND key < 'snore-photo;' AND value->>'status'='pending'",
+    ).execute(&mut **txn).await?;
     sqlx::query(
         "UPDATE outbox_messages SET state='cancelled',next_attempt_at=NULL,updated_at=now()
          WHERE state='queued' AND intent->'initiative'='true'::jsonb",

@@ -107,7 +107,7 @@ pub(crate) async fn coverage(
     }
     let mut intervals = sqlx::query_as::<_, (OffsetDateTime, OffsetDateTime)>(
         "SELECT * FROM (
-             SELECT start,\"end\" FROM activities WHERE start<$2 AND \"end\">$1
+             SELECT start,\"end\" FROM activities WHERE NOT (details ? 'snore_session') AND start<$2 AND \"end\">$1
              UNION ALL
              SELECT start,\"end\" FROM timeline_intervals
               WHERE start<$2 AND \"end\">$1 AND confirmed AND source NOT IN ('calendar','external_calendar')

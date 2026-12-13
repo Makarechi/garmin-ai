@@ -121,6 +121,7 @@ pub(crate) async fn read_garmin(
         }
     }
     let value = match query {
+        Query::Snore(day, bins) => Ok(reader.snore_nights(day, bins, configured_timezone).await?),
         Query::Snapshot(day) => Ok(reader.snapshot(day).await?),
         Query::Range(start, end) => Ok(reader.range(HealthPeriod::new(start, end)?).await?),
         Query::Activities(start, end, kind) => {
@@ -208,6 +209,7 @@ fn spool(value: Value) -> Result<JsonDocument, GarminReadError> {
 }
 
 enum Query<'a> {
+    Snore(Date, bool),
     Snapshot(Date),
     Range(Date, Date),
     Activities(StoredInstant, StoredInstant, Option<&'a str>),
@@ -230,6 +232,7 @@ enum Query<'a> {
 impl Query<'_> {
     fn model_packs(&self) -> &'static [&'static str] {
         match self {
+            Self::Snore(..) => &["sleep", "training"],
             Self::Snapshot(_) | Self::Range(..) | Self::Timeline(..) => MODEL_HEALTH_PACKS,
             Self::Activities(..) | Self::Activity(..) | Self::Devices(..) => &["training"],
             Self::Baseline(metric, ..)
@@ -268,6 +271,19 @@ fn parse(tool: ReadTool, arguments: &Map<String, Value>) -> Result<Query<'_>, Ga
             let (start, end, policy, timing_only) =
                 sleep_input(arguments).ok_or(GarminReadError::Arguments)?;
             Ok(Query::Sleep(start, end, policy, timing_only))
+        }
+        ReadTool::Snore
+            if arguments
+                .keys()
+                .all(|key| matches!(key.as_str(), "day" | "include_bins")) =>
+        {
+            Ok(Query::Snore(
+                day("day").ok_or(GarminReadError::Arguments)?,
+                arguments
+                    .get("include_bins")
+                    .map_or(Some(false), bool_input)
+                    .ok_or(GarminReadError::Arguments)?,
+            ))
         }
         ReadTool::Snapshot if arguments.len() == 1 => {
             let day = arguments

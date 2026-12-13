@@ -84,12 +84,65 @@ pub fn visit_activity_projection(
     mut on_message: impl FnMut(ExportProjectionMessage) -> Result<(), FitError>,
 ) -> Result<ExportProjectionInventory, FitError> {
     let mut messages = 0;
+    let mut snore = false;
     let export = scan_activity_export(
         source,
         limits,
         cancelled,
         |index, member, max_bytes, cancelled| {
-            let buffered = BufReader::with_capacity(64 * 1024, member);
+            // Inspect a bounded prefix before the compatibility decoder, which
+            // requires developer_data_id even for sideloaded watch apps.
+            if snore {
+                return Err(FitError::InvalidRecord);
+            }
+            let mut prefix = Vec::new();
+            member.take(12).read_to_end(&mut prefix)?;
+            if let [
+                header @ (12 | 14),
+                _,
+                _,
+                _,
+                a,
+                b,
+                c,
+                d,
+                b'.',
+                b'F',
+                b'I',
+                b'T',
+            ] = prefix.as_slice()
+            {
+                let frame_bytes =
+                    u64::from(u32::from_le_bytes([*a, *b, *c, *d])) + u64::from(*header) + 2;
+                if frame_bytes <= max_bytes.min(crate::snore::LIMIT) {
+                    // Read one byte beyond the frame to force ZIP CRC verification.
+                    member.take(frame_bytes - 12 + 1).read_to_end(&mut prefix)?;
+                }
+            }
+            if crate::snore::candidate(&prefix) {
+                if index != 0 || prefix.len() as u64 > crate::snore::LIMIT {
+                    return Err(FitError::InvalidRecord);
+                }
+                snore = true;
+                let night = crate::snore::decode(&prefix, cancelled)?;
+                on_message(ExportProjectionMessage {
+                    fit_member_index: index,
+                    sequence: 0,
+                    message: FitProjectionMessage {
+                        frame_index: 0,
+                        message_index: 0,
+                        byte_offset: 0,
+                        name: "snore_night".into(),
+                        payload: night,
+                    },
+                })?;
+                messages = 1;
+                return Ok(FitInventory {
+                    frames: 1,
+                    bytes: prefix.len() as u64,
+                });
+            }
+            let buffered = BufReader::with_capacity(64 * 1024, prefix.as_slice().chain(member));
             let inventory = visit_fit_projection(buffered, max_bytes, cancelled, |message| {
                 on_message(ExportProjectionMessage {
                     fit_member_index: index,

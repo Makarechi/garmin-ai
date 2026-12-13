@@ -222,7 +222,7 @@ async fn summaries_in(
                    start, "end", updated_at
             FROM (
                 SELECT row_to_json(activity)::text AS document, start, "end", updated_at
-                FROM activities AS activity WHERE start >= $1 AND start < $2
+                FROM activities AS activity WHERE NOT (details ? 'snore_session') AND start >= $1 AND start < $2
                     AND ($3::text IS NULL OR kind = $3)
                 ORDER BY start LIMIT $4
             ) AS selected ORDER BY start"#,
@@ -262,7 +262,7 @@ async fn details_in(
                    start, "end", updated_at
             FROM (
                 SELECT row_to_json(activity)::text AS document, start, "end", updated_at
-                FROM activities AS activity WHERE id=$1
+                FROM activities AS activity WHERE NOT (details ? 'snore_session') AND id=$1
             ) AS selected"#,
     )
     .bind(activity_id)

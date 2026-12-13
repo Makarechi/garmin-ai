@@ -40,6 +40,7 @@ def bundled_files(package):
         path.resolve()
         for path in root.rglob("*")
         if LICENSE_NAME.match(path.name)
+        or (package["name"] == "epaint_default_fonts" and path.suffix == ".txt")
         or any(part.casefold() == "licenses" for part in path.relative_to(root).parts[:-1])
     }
     if referenced is not None:

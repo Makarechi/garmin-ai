@@ -453,7 +453,7 @@ async fn validate_stored_relation(
     let valid = match kind {
         "activity_effort" => {
             sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM activities WHERE id = $1 AND start <= $2)",
+                "SELECT EXISTS (SELECT 1 FROM activities WHERE NOT (details ? 'snore_session') AND id = $1 AND start <= $2)",
             )
             .bind(payload["activity_id"].as_str())
             .bind(start)
