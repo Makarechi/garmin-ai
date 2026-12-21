@@ -191,7 +191,7 @@ pub(crate) async fn read_input(
 
     let fit = source.endpoint == "activity_fit";
     let unchanged = fit
-        && source.previous_parser_version == GARMIN_PARSER_VERSION
+        && source.previous_parser_version == crate::fit_ingest::PARSER_VERSION
         && matches!(source.status.as_str(), "normalized" | "empty");
     let key: ArchiveKey = source
         .archive_key

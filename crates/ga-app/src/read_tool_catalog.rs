@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub enum ReadTool {
+    Snore,
     Snapshot,
     Range,
     Activities,
@@ -29,7 +30,8 @@ pub enum ReadTool {
 }
 
 impl ReadTool {
-    pub const GARMIN_READS: [Self; 17] = [
+    pub const GARMIN_READS: [Self; 18] = [
+        Self::Snore,
         Self::Snapshot,
         Self::Range,
         Self::Activities,
@@ -48,7 +50,8 @@ impl ReadTool {
         Self::Sleep,
         Self::Timeline,
     ];
-    pub const IMPLEMENTED: [Self; 23] = [
+    pub const IMPLEMENTED: [Self; 24] = [
+        Self::Snore,
         Self::Snapshot,
         Self::Range,
         Self::MetricSeries,
@@ -77,6 +80,7 @@ impl ReadTool {
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
+            Self::Snore => "snore_nights",
             Self::Snapshot => "health_snapshot",
             Self::Range => "health_range",
             Self::Activities => "activities",
@@ -115,6 +119,12 @@ impl ReadTool {
             })
         };
         let (description, title, properties, required) = match self {
+            Self::Snore => (
+                "Snore-like sound, coverage and episodes by local session end date. Optional five-minute bins use the original recording clock. Missing audio is unknown and the sound source is unidentified.",
+                "snore_nightsArgs",
+                json!({"day":date("Day"),"include_bins":{"type":"boolean","default":false,"title":"Include bins"}}),
+                &["day"][..],
+            ),
             Self::Snapshot => (
                 "Daily Garmin values and explicit missing metrics for one local date.",
                 "health_snapshotArgs",

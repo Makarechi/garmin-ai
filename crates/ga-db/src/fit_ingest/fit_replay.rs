@@ -19,8 +19,9 @@ use crate::{
     raw_capture::CaptureError,
     raw_capture::{GARMIN_LEGACY_SOURCE, lock_legacy_scope},
     replay::{
-        PreparedReplay, REPLAY_MUTATION_LOCK, ReadReplayInput, ReplayContent, ReplayInputError,
-        ReplaySkip, authorize_replay, fit_clock, read_input, require_parser, select_sources,
+        GARMIN_PARSER_VERSION, PreparedReplay, REPLAY_MUTATION_LOCK, ReadReplayInput,
+        ReplayContent, ReplayInputError, ReplaySkip, authorize_replay, fit_clock, read_input,
+        require_parser, select_sources,
     },
 };
 
@@ -292,12 +293,18 @@ async fn finish_candidate(
         Ok(key) => key,
         Err(skip) => return Ok(FitReplayOutcome::Skipped(skip)),
     };
-    let canonical = select_sources(txn, PARSER_VERSION, None, Some(&[request.source_id]), true)
-        .await
-        .map_err(ReplayInputError::Access)?
-        .sources
-        .pop()
-        .filter(|source| source.canonical);
+    let canonical = select_sources(
+        txn,
+        request.target_parser_version,
+        None,
+        Some(&[request.source_id]),
+        true,
+    )
+    .await
+    .map_err(ReplayInputError::Access)?
+    .sources
+    .pop()
+    .filter(|source| source.canonical);
     let Some(source) = canonical else {
         return Ok(FitReplayOutcome::Skipped(ReplaySkip::SupersededRevision));
     };
@@ -475,8 +482,9 @@ async fn store_replay_outcome(
         }
     };
     let mut value = value;
-    value["target_version"] = json!(PARSER_VERSION);
+    value["target_version"] = json!(GARMIN_PARSER_VERSION);
+    value["fit_parser_version"] = json!(PARSER_VERSION);
     value["at"] = json!(at.to_string());
-    put_state(txn, &format!("replay:{id}:{PARSER_VERSION}"), &value).await?;
+    put_state(txn, &format!("replay:{id}:{GARMIN_PARSER_VERSION}"), &value).await?;
     Ok(())
 }

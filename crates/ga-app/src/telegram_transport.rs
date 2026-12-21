@@ -4,6 +4,7 @@ mod model_worker;
 mod poller;
 mod reminders;
 mod send;
+mod snore;
 mod tracker_form;
 mod tracker_setup;
 mod worker;
@@ -331,6 +332,10 @@ impl TelegramTransport {
             .send()
             .await
             .map_err(|_| TelegramTransportError::Unavailable)?;
+        Self::result(response, limit).await
+    }
+
+    async fn result(response: Response, limit: usize) -> Result<Value, TelegramTransportError> {
         let status = response.status();
         let retry = retry_after(&response);
         if status == StatusCode::TOO_MANY_REQUESTS {

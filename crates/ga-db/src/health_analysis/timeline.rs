@@ -481,7 +481,7 @@ async fn read_intervals(
     end: OffsetDateTime,
 ) -> Result<Vec<Annotation>, TimelineError> {
     let activities: Vec<(String, String, OffsetDateTime, OffsetDateTime)> = sqlx::query_as(
-        r#"SELECT id,kind,start,"end" FROM activities WHERE start<$2 AND "end">$1 LIMIT 501"#,
+        r#"SELECT id,kind,start,"end" FROM activities WHERE NOT (details ? 'snore_session') AND start<$2 AND "end">$1 LIMIT 501"#,
     )
     .bind(start)
     .bind(end)

@@ -1,7 +1,8 @@
 WITH source_page AS MATERIALIZED (
     SELECT id, source, endpoint, source_key, status, fetched_at, parser_version, archive_key, payload
     FROM source_payloads
-    WHERE source = 'garmin_connect' AND ($5::boolean OR parser_version != $1)
+    WHERE source = 'garmin_connect' AND ($5::boolean OR parser_version !=
+        CASE WHEN endpoint = 'activity_fit' THEN $6::integer ELSE $1::integer END)
       AND ($2::uuid IS NULL OR id > $2)
       AND ($4::uuid[] IS NULL OR id = ANY($4))
     ORDER BY id
@@ -38,7 +39,8 @@ WITH source_page AS MATERIALIZED (
           AND NOT EXISTS (
               SELECT 1 FROM app_state AS attempted
               WHERE attempted.key = concat('ingest-meta:', candidate.id::text)
-                AND (attempted.value->>'failed_parser_version')::int = $1
+                AND (attempted.value->>'failed_parser_version')::int =
+                    CASE WHEN candidate.endpoint = 'activity_fit' THEN $6 ELSE $1 END
           )
         ORDER BY candidate.fetched_at DESC, candidate.id DESC
         LIMIT 1

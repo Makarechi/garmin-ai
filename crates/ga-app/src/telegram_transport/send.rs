@@ -91,7 +91,10 @@ impl TelegramTransport {
     }
 }
 
-fn observed_reference(message: &Value, chat_id: i64) -> Result<i64, TelegramTransportError> {
+pub(super) fn observed_reference(
+    message: &Value,
+    chat_id: i64,
+) -> Result<i64, TelegramTransportError> {
     if message["chat"]["id"].as_i64() != Some(chat_id)
         || message["chat"]["type"].as_str() != Some("private")
     {

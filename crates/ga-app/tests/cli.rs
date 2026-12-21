@@ -83,7 +83,7 @@ fn reports_storage_versions_without_installation_settings() -> Result<(), Box<dy
             "application_version": env!("CARGO_PKG_VERSION"),
             "database_revision": "d1f7a9306e42",
             "garmin_parser_version": 9,
-            "fit_parser_version": 9,
+            "fit_parser_version": 10,
             "fit_profile_version": "21.171",
             "archive_json": "Python-compatible UTF-8 JSON",
             "database_export_format": "garmin-ai-jsonl-v1",

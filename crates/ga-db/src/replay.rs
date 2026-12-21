@@ -142,6 +142,17 @@ async fn source_page(
     select_sources(txn, target, after, ids, false).await
 }
 
+// Keep the durable queue compatible with pending JSON jobs in older backups.
+// Map this release's queue target to its independent FIT projection version.
+// Explicit selections of other generations retain their original semantics.
+fn fit_target(target: i32) -> i32 {
+    if target == GARMIN_PARSER_VERSION {
+        crate::fit_ingest::PARSER_VERSION
+    } else {
+        target
+    }
+}
+
 pub(crate) async fn select_sources(
     txn: &mut Transaction<'_, Postgres>,
     target: i32,
@@ -165,6 +176,7 @@ pub(crate) async fn select_sources(
         .bind(SCAN_LIMIT)
         .bind(ids)
         .bind(include_current)
+        .bind(fit_target(target))
         .fetch_all(&mut **txn)
         .await?;
     let next_after = if i64::try_from(rows.len()) == Ok(SCAN_LIMIT) {

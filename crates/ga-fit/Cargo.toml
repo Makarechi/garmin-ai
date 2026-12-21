@@ -7,10 +7,12 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+sha2 = "0.11.1"
+memchr = "2.8"
 crc = "3.4.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
-time = "0.3.55"
+time = { version = "0.3.55", features = ["formatting"] }
 zip = { version = "=9.6.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [lints]

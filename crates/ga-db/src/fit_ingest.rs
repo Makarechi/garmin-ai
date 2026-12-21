@@ -33,7 +33,7 @@ use crate::{
 
 pub(crate) const ENDPOINT: &str = "activity_fit";
 /// Parser version recorded when a FIT projection is published.
-pub const PARSER_VERSION: i32 = 9;
+pub const PARSER_VERSION: i32 = 10;
 const ZIP_END: &[u8] = b"PK\x05\x06";
 const ZIP_END_BYTES: usize = 22;
 const ZIP_COMMENT_BYTES: usize = 65_535;
@@ -891,6 +891,14 @@ async fn publish_staged(
         return commit_outcome(txn, capture, lease, outcome).await;
     }
     replacement.commit().await?;
+    if inventory.messages == 1
+        && let Some(lease) = lease
+        && serde_json::from_str::<Value>(lease.payload_json())
+            .map_err(|_| FitIngestError::WrongJob)?["backfill"]
+            == false
+    {
+        crate::proactive_control::snore::queue(&mut txn, &capture.activity, &capture.owner).await?;
+    }
     current.record_success(&mut txn, capture).await?;
     commit_outcome(
         txn,
@@ -925,7 +933,10 @@ async fn replace_fit_rows(
     let key = capture.key.to_string();
     sqlx::query(
         "UPDATE activities SET fit_key = $2,
-             details = (details - 'fit_error_type') || jsonb_build_object(
+             details = (details - 'fit_error_type' - 'snore_session') ||
+                 coalesce((SELECT jsonb_build_object('snore_session', payload->>'idempotency_key')
+                           FROM pg_temp.fit_candidate_rows WHERE kind='fit_snore_night' AND sequence=0), '{}'::jsonb) ||
+                 jsonb_build_object(
                  'fit_status', 'normalized', 'parsed_fit_key', $2::text, 'fit_attempt_source_ref', $3::text),
              updated_at = now()
          WHERE id = $1",

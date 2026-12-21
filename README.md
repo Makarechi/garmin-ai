@@ -105,6 +105,12 @@ Voice is interpreted through the same validated diary flow.
 The inline buttons record simple facts. Follow-up questions use dated text and bounded frequency.
 `/pause` stops proactive messages while synchronization continues.
 
+## Snore Monitor
+
+The recent Garmin activity scan imports [Snore Monitor nights](docs/snore-monitor.md)
+from original FIT or ZIP exports. A paired Telegram owner can receive one private
+chart after synchronization. Use `snore_nights` for the summary and five-minute bins.
+
 ## Local interfaces
 
 The API binds to `127.0.0.1:8080`. `/health/live` and `/health/ready` expose only readiness;

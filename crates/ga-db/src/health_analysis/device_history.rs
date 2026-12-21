@@ -11,7 +11,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{DailyHealthReader, HealthAnalysisError, check_calendar_bounds};
-use crate::{Database, replay::GARMIN_PARSER_VERSION};
+use crate::{Database, fit_ingest::PARSER_VERSION};
 
 const MAX_ACTIVITIES: u16 = 200;
 const MAX_RECORDS: usize = 200;
@@ -183,7 +183,7 @@ async fn read_history(
                          AND raw.status='normalized' AND raw.parser_version=$4,false) AS current
          FROM (
              SELECT id,start,kind,fit_key,details->>'parsed_fit_key' AS parsed_key
-             FROM activities WHERE start >= $1 AND start < $2
+             FROM activities WHERE NOT (details ? 'snore_session') AND start >= $1 AND start < $2
              ORDER BY start,id LIMIT $3
          ) AS activity
          LEFT JOIN LATERAL (
@@ -197,7 +197,7 @@ async fn read_history(
     .bind(start)
     .bind(end)
     .bind(i64::from(limit) + 1)
-    .bind(GARMIN_PARSER_VERSION)
+    .bind(PARSER_VERSION)
     .fetch_all(&mut **txn)
     .await?;
     let limit = usize::from(limit);

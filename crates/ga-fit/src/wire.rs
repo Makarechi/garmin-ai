@@ -59,14 +59,14 @@ pub struct WireInventory {
 #[derive(Clone, Copy)]
 pub(crate) struct FieldDefinition {
     pub(crate) number: u8,
-    size: u8,
+    pub(crate) size: u8,
     base_type: Option<u8>,
     pub(crate) developer_data_index: Option<u8>,
 }
 
 pub(crate) struct Definition {
     pub(crate) global_number: u16,
-    order: ByteOrder,
+    pub(crate) order: ByteOrder,
     pub(crate) fields: Vec<FieldDefinition>,
 }
 

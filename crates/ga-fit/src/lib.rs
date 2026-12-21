@@ -1,6 +1,7 @@
 mod export;
 mod profile;
 mod projection;
+mod snore;
 mod value;
 mod wire;
 

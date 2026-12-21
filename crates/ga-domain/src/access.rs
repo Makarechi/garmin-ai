@@ -75,6 +75,7 @@ impl Scopes {
                 | "analysis_migraine_windows"
                 | "analysis_sleep" => &[ReadDiary, ReadHealth],
                 "device_history"
+                | "snore_nights"
                 | "health_snapshot"
                 | "health_range"
                 | "metric_series"

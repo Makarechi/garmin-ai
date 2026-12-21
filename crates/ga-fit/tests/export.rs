@@ -324,3 +324,95 @@ fn enforces_single_member_boundary_at_every_small_zip_size() -> Result<(), Box<d
     }
     Ok(())
 }
+
+#[test]
+#[ignore = "compares a private original with the reference Garmin SDK via uv"]
+fn snore_reference() -> Result<(), Box<dyn Error>> {
+    let file = std::env::var("GA_SNORE_FIT")?;
+    let fit = std::fs::read(&file)?;
+    let output = std::process::Command::new("uv")
+        .args([
+            "run",
+            "--no-project",
+            "--with-requirements",
+            "../../scripts/snore/requirements-fit.txt",
+            "python",
+            "../../scripts/snore/import_fit.py",
+            "--allow-sideload",
+            &file,
+        ])
+        .output()?;
+    assert!(output.status.success());
+    let reference: serde_json::Value = serde_json::from_slice(&output.stdout)?;
+    for bytes in [
+        &fit,
+        &zip(&[("original.FIT", &fit)], CompressionMethod::Deflated)?,
+    ] {
+        let inventory = visit_activity_projection(
+            Cursor::new(bytes),
+            limits(),
+            || false,
+            |row| {
+                assert_eq!(row.message.name, "snore_night");
+                for (key, value) in reference.as_object().ok_or(FitError::InvalidRecord)? {
+                    assert!(
+                        row.message.payload[key] == *value,
+                        "reference mismatch for {key}"
+                    );
+                }
+                Ok(())
+            },
+        )?;
+        assert_eq!(inventory.messages, 1);
+    }
+    Ok(())
+}
+
+#[path = "support/snore.rs"]
+mod snore;
+
+#[test]
+fn snore_schema_one_rejects_bad_totals_crc_and_mixed_archives() -> Result<(), Box<dyn Error>> {
+    let project = |data: &[u8]| {
+        let mut night = serde_json::Value::Null;
+        visit_activity_projection(
+            Cursor::new(data),
+            limits(),
+            || false,
+            |row| {
+                night = row.message.payload;
+                Ok(())
+            },
+        )?;
+        Ok::<_, FitError>(night)
+    };
+    for verified in [true, false] {
+        let mut data = snore::synthetic(1_800_000_000, 17, verified);
+        let night = project(&data)?;
+        assert_eq!(night["timeline"][1]["missing_audio_ms"], 300_000);
+        assert_eq!(night["timeline"][2]["duration_ms"], 20_000);
+        assert_eq!(night["summary"]["snore_like_ms"], 3500);
+        assert_eq!(night["application"]["version_code"], 1018);
+        assert_eq!(
+            night["application"]["identity_basis"] == "standard_and_payload_ids_match",
+            verified
+        );
+        assert!(night["interpretation"]["wearer_snored"].is_null());
+        let mixed = zip(
+            &[("a.fit", FIT), ("b.fit", &data)],
+            CompressionMethod::Deflated,
+        )?;
+        assert!(project(&mixed).is_err());
+        let position = signature(&data, 3500u32.to_le_bytes())?;
+        data[position] ^= 1;
+        assert_eq!(project(&data), Err(FitError::FileChecksum));
+        data.truncate(data.len() - 2);
+        data.extend(
+            crc::Crc::<u16>::new(&crc::CRC_16_ARC)
+                .checksum(&data)
+                .to_le_bytes(),
+        );
+        assert_eq!(project(&data), Err(FitError::InvalidRecord));
+    }
+    Ok(())
+}
