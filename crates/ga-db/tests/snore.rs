@@ -264,8 +264,11 @@ async fn snore_ingest_local_dates_pairing_and_dedup() -> Result<(), Box<dyn Erro
     assert!(!db.replay_status(GARMIN_PARSER_VERSION).await?.ready);
     let schedule = db.schedule_bound_replay(timestamp).await?;
     assert_eq!((schedule.repaired, schedule.queued), (1, 0));
+    let claim_at: OffsetDateTime = sqlx::query_scalar("SELECT clock_timestamp()")
+        .fetch_one(&inspect)
+        .await?;
     let lease = db
-        .claim_replay_job(OffsetDateTime::now_utc().try_into()?, 60)
+        .claim_replay_job(claim_at.try_into()?, 60)
         .await?
         .ok_or("replay not scheduled")?;
     assert_eq!(lease.id(), replay_id);
