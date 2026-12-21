@@ -107,7 +107,35 @@ async fn snore_ingest_local_dates_pairing_and_dedup() -> Result<(), Box<dyn Erro
         SELECT gen_random_uuid(),id,'telegram','primary','123','local_pairing_code',now()-interval '10 days' FROM people")
         .execute(&inspect).await?;
     ingest("2", snore::synthetic(end, 2, true), true).await?;
-    ingest("3", snore::synthetic(end - 86400, 3, false), false).await?;
+    // A watch may export a completed night days later. The export is new
+    // to the live scan even though the session is old.
+    let delayed = end - 2 * 86_400;
+    ingest("3", snore::synthetic(delayed, 3, false), false).await?;
+    let photo = db
+        .claim_snore_photo("primary", 123, &policy, timestamp)
+        .await?
+        .ok_or("delayed live export was dropped")?;
+    assert_eq!(photo.night["session_id"], 3);
+    db.finish_snore_photo(photo, PhotoOutcome::Retry(60))
+        .await?;
+    assert!(
+        db.claim_snore_photo("primary", 123, &policy, timestamp)
+            .await?
+            .is_none()
+    );
+    // Simulate an extended outage after a rate limit, without waiting.
+    sqlx::query("UPDATE app_state SET updated_at=now()-interval '25 hours' WHERE key LIKE 'snore-photo:%' AND value->>'activity'='3'")
+        .execute(&inspect).await?;
+    let retry = db
+        .claim_snore_photo("primary", 123, &policy, timestamp)
+        .await?
+        .ok_or("overdue photo was dropped")?;
+    assert_eq!(retry.night["session_id"], 3);
+    db.finish_snore_photo(retry, PhotoOutcome::Sent).await?;
+    ingest("7", snore::synthetic(delayed, 3, true), false).await?;
+    // Sessions before pairing or ending in the future remain ineligible.
+    ingest("8", snore::synthetic(end - 11 * 86_400, 8, true), false).await?;
+    ingest("9", snore::synthetic(end + 2 * 86_400, 9, true), false).await?;
     assert!(
         db.claim_snore_photo("primary", 123, &policy, timestamp)
             .await?

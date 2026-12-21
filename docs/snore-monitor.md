@@ -38,8 +38,11 @@ unverified sideloads. Mixed FIT archives are rejected atomically.
 A link in `activities.details` excludes these exports from training reads.
 The original remains in the existing private archive. No schema migration is needed.
 
-Only newly published, recent-scan sessions finished within the last 12 hours can
-queue a photo. History jobs, manual archive imports and replay never queue one.
+The recent activity scan queues a photo when it first imports a completed
+session, even if the watch exported it days later. Pending photos do not expire
+while waiting for quiet hours to end or for a Telegram retry. History jobs,
+manual archive imports and replay never queue a photo. Previously imported
+sessions without a queued photo are not sent retroactively.
 A confirmed pairing must predate the end of monitoring. Owner, account, channel
 and session are checked again before delivery. The worker respects quiet hours
 and explicit `/pause`. This requested report is independent of diary questions.

@@ -28,7 +28,7 @@ pub(crate) async fn queue(
          FROM activity_parts p
          JOIN channel_bindings b ON b.channel='telegram' AND b.confirmed_at <= (p.payload->>'finished_utc')::timestamptz
          WHERE p.activity_id=$1 AND p.kind='fit_snore_night' AND p.sequence=0
-           AND (p.payload->>'finished_utc')::timestamptz BETWEEN now()-interval '12 hours' AND now()
+           AND (p.payload->>'finished_utc')::timestamptz <= now()
            AND (p.payload->>'started_utc')::timestamptz <= (p.payload->>'finished_utc')::timestamptz
            AND NOT EXISTS (SELECT 1 FROM app_state WHERE key='proactive:enabled'
                AND value->'enabled' IS DISTINCT FROM 'true'::jsonb)
@@ -56,7 +56,7 @@ impl Database {
     ) -> Result<Option<SnorePhoto>, TelegramBindingError> {
         let pending:bool=sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM app_state WHERE key >= 'snore-photo:' AND key < 'snore-photo;'
-             AND updated_at BETWEEN now()-interval '12 hours' AND now() AND value->>'status'='pending')")
+             AND updated_at <= now() AND value->>'status'='pending')")
             .fetch_one(&self.work).await?;
         if !pending {
             return Ok(None);
@@ -91,8 +91,8 @@ impl Database {
              WHERE s.key >= 'snore-photo:' AND s.key < 'snore-photo;'
                AND s.key=$4 || (p.payload->>'idempotency_key') AND s.value->>'status'='pending'
                AND s.value->>'owner'=$1::uuid::text AND s.value->>'finished'=p.payload->>'finished_utc'
-               AND s.updated_at<=now() AND s.updated_at>=now()-interval '12 hours'
-               AND (s.value->>'finished')::timestamptz BETWEEN now()-interval '12 hours' AND now()
+               AND s.updated_at <= now()
+               AND (s.value->>'finished')::timestamptz <= now()
                AND NOT EXISTS (SELECT 1 FROM module_configs WHERE owner_id=$1
                     AND pack_key IN ('training','sleep') AND NOT collection_enabled)
              ORDER BY s.updated_at LIMIT 1 FOR UPDATE OF s SKIP LOCKED")
