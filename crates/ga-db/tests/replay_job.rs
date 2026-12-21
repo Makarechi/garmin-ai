@@ -65,7 +65,7 @@ async fn visible(
     Ok(sqlx::query_as(
         "SELECT raw.parser_version,
                 (SELECT sleep_score::double precision FROM health_days WHERE day='2026-10-29'),
-                (SELECT value->>'status' FROM app_state WHERE key=concat('replay:',raw.id::text,':9')),
+                (SELECT value->>'status' FROM app_state WHERE key=concat('replay:',raw.id::text,':10')),
                 job.status,job.attempts
          FROM source_payloads AS raw CROSS JOIN jobs AS job WHERE raw.id=$1 AND job.id=$2",
     )
@@ -159,7 +159,7 @@ async fn replay_loses_lease_without_changing_original_data_and_recovers()
         &inspect,
         raw.id,
         &fingerprint,
-        9,
+        ga_db::replay::GARMIN_PARSER_VERSION,
         "synthetic-replay-current",
     )
     .await?;
@@ -183,7 +183,7 @@ async fn replay_loses_lease_without_changing_original_data_and_recovers()
         &inspect,
         activity.id,
         &fingerprint,
-        9,
+        ga_db::replay::GARMIN_PARSER_VERSION,
         "synthetic-replay-other",
     )
     .await?;
@@ -191,7 +191,7 @@ async fn replay_loses_lease_without_changing_original_data_and_recovers()
         &inspect,
         activity.id,
         &fingerprint,
-        9,
+        ga_db::replay::GARMIN_PARSER_VERSION,
         "synthetic-replay-other-exhausted",
     )
     .await?;
@@ -207,7 +207,7 @@ async fn replay_loses_lease_without_changing_original_data_and_recovers()
         &inspect,
         raw.id,
         &fingerprint,
-        9,
+        ga_db::replay::GARMIN_PARSER_VERSION,
         "synthetic-health-exhausted",
     )
     .await?;
@@ -329,7 +329,7 @@ async fn replay_loses_lease_without_changing_original_data_and_recovers()
         &inspect,
         raw.id,
         &fingerprint,
-        9,
+        ga_db::replay::GARMIN_PARSER_VERSION,
         "synthetic-replay-corrupt",
     )
     .await?;
@@ -390,7 +390,7 @@ async fn replay_loses_lease_without_changing_original_data_and_recovers()
         &inspect,
         raw.id,
         &fingerprint,
-        9,
+        ga_db::replay::GARMIN_PARSER_VERSION,
         "synthetic-replay-intraday",
     )
     .await?;

@@ -36,6 +36,9 @@ fields, CRC, chunk continuity, durations and totals before publishing one
 requires the exact known sideload layout. The result explicitly identifies
 unverified sideloads. Mixed FIT archives are rejected atomically.
 A link in `activities.details` excludes these exports from training reads.
+Replay generation 10 rebuilds version 9 FIT projections, including archived
+exports that were previously treated as workouts. Non-FIT documents retain
+their version 9 parser and do not need a rebuild for this change.
 The original remains in the existing private archive. No schema migration is needed.
 
 The recent activity scan queues a photo when it first imports a completed

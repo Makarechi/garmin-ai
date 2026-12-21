@@ -43,7 +43,7 @@ async fn recovers_only_verified_intraday_fallbacks() -> Result<(), Box<dyn Error
     let request = |id| ReadReplayInput {
         authenticated_fingerprint: &fingerprint,
         source_id: id,
-        target_parser_version: 9,
+        target_parser_version: ga_db::replay::GARMIN_PARSER_VERSION,
         configured_timezone: "America/New_York",
         max_json_bytes: 1_048_576,
         max_fit_bytes: 1024 * 1024,

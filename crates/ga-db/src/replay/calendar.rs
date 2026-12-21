@@ -11,8 +11,8 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{
-    GARMIN_PARSER_VERSION, PreparedReplay, REPLAY_MUTATION_LOCK, ReadReplayInput, ReplayContent,
-    ReplayInputError, ReplaySkip, ReplaySource,
+    GARMIN_PARSER_VERSION, JSON_PARSER_VERSION, PreparedReplay, REPLAY_MUTATION_LOCK,
+    ReadReplayInput, ReplayContent, ReplayInputError, ReplaySkip, ReplaySource,
     input::{authorize_replay, read_input, require_parser},
     intraday,
 };
@@ -519,7 +519,7 @@ where
         }
         return Ok((DocumentStatus::Stale, None));
     }
-    let parser_changed = source.previous_parser_version != GARMIN_PARSER_VERSION;
+    let parser_changed = source.previous_parser_version != JSON_PARSER_VERSION;
     let replacement = proof.map_or(Value::Null, HealthReplacement::document);
     let unchanged = !parser_changed
         && !matches!(source.status.as_str(), "pending" | "error")
@@ -608,7 +608,7 @@ where
         match rebuilt {
             Ok(new) => {
                 status = new.to_owned();
-                raw_status(&mut candidate, source.id, &status, GARMIN_PARSER_VERSION).await?;
+                raw_status(&mut candidate, source.id, &status, JSON_PARSER_VERSION).await?;
                 candidate.commit().await?;
             }
             Err(error) => {
@@ -626,11 +626,11 @@ where
                 meta.insert("timezone".to_owned(), json!(request.timezone));
                 meta.insert(
                     "failed_parser_version".to_owned(),
-                    json!(GARMIN_PARSER_VERSION),
+                    json!(JSON_PARSER_VERSION),
                 );
                 put_state(txn, &meta_key, &Value::Object(meta)).await?;
                 if !watermark.retained {
-                    attempt["parser_version"] = json!(GARMIN_PARSER_VERSION);
+                    attempt["parser_version"] = json!(JSON_PARSER_VERSION);
                     let mut state = watermark.current;
                     state["status"] = json!("error");
                     state["latest_attempt"] = if watermark.preserve_attempt {
@@ -674,7 +674,7 @@ where
             && !watermark.owns_current
             && !watermark.current["source_ref"].is_null()
         {
-            attempt["parser_version"] = json!(GARMIN_PARSER_VERSION);
+            attempt["parser_version"] = json!(JSON_PARSER_VERSION);
             let mut state = watermark.current;
             state["status"] = json!("empty");
             state["latest_attempt"] = attempt;

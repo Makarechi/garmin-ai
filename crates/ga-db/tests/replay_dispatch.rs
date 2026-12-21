@@ -256,10 +256,24 @@ async fn routes_supported_jobs_and_fences_fit_publication() -> Result<(), Box<dy
          SELECT gen_random_uuid(),source,'synthetic_unknown',source_key,payload_hash,archive_key,fetched_at,0,'pending',payload
          FROM source_payloads WHERE id=$1 RETURNING id",
     ).bind(daily).fetch_one(&run.inspect).await?;
-    let unsupported = run.queue(&unknown.to_string(), 9, 0).await?;
-    let malformed = run.queue("malformed-fixture-uuid", 9, 1).await?;
+    let unsupported = run
+        .queue(
+            &unknown.to_string(),
+            ga_db::replay::GARMIN_PARSER_VERSION,
+            0,
+        )
+        .await?;
+    let malformed = run
+        .queue(
+            "malformed-fixture-uuid",
+            ga_db::replay::GARMIN_PARSER_VERSION,
+            1,
+        )
+        .await?;
     let obsolete = run.queue(&fit.to_string(), 8, 2).await?;
-    let fit_job = run.queue(&fit.to_string(), 9, 3).await?;
+    let fit_job = run
+        .queue(&fit.to_string(), ga_db::replay::GARMIN_PARSER_VERSION, 3)
+        .await?;
     let fit_lease = run.claim(1).await?;
     assert_eq!(fit_lease.id(), fit_job);
     let result = run
@@ -292,7 +306,13 @@ async fn routes_supported_jobs_and_fences_fit_publication() -> Result<(), Box<dy
     );
     for (order, (raw, expected)) in documents.enumerate() {
         let order = i64::try_from(order)? + 4;
-        let job = run.queue(&raw.to_string(), 9, order).await?;
+        let job = run
+            .queue(
+                &raw.to_string(),
+                ga_db::replay::GARMIN_PARSER_VERSION,
+                order,
+            )
+            .await?;
         let lease = run.claim(10).await?;
         assert_eq!(lease.id(), job);
         if raw == summary {
@@ -327,7 +347,9 @@ async fn routes_supported_jobs_and_fences_fit_publication() -> Result<(), Box<dy
     }
 
     let race = run.capture_fit("21").await?;
-    let job = run.queue(&race.to_string(), 9, 8).await?;
+    let job = run
+        .queue(&race.to_string(), ga_db::replay::GARMIN_PARSER_VERSION, 8)
+        .await?;
     let lease = run.claim(1).await?;
     let invalidation = async {
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -352,7 +374,7 @@ async fn routes_supported_jobs_and_fences_fit_publication() -> Result<(), Box<dy
     let facts: (String, i32, bool) = sqlx::query_as(
         "SELECT (SELECT payload->>'heart_rate' FROM activity_parts WHERE activity_id='21'),
                 (SELECT parser_version FROM source_payloads WHERE id=$1),
-                EXISTS(SELECT 1 FROM app_state WHERE key=concat('replay:',$1::uuid::text,':9'))",
+                EXISTS(SELECT 1 FROM app_state WHERE key=concat('replay:',$1::uuid::text,':10'))",
     )
     .bind(race)
     .fetch_one(&run.inspect)

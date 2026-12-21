@@ -23,7 +23,10 @@ use crate::{
     raw_capture::GARMIN_LEGACY_SOURCE,
 };
 
-pub const GARMIN_PARSER_VERSION: i32 = crate::activity_documents::PARSER_VERSION;
+/// Generation of the replay queue. Generation 10 only changes FIT exports.
+pub const GARMIN_PARSER_VERSION: i32 = 10;
+pub const JSON_PARSER_VERSION: i32 = crate::activity_documents::PARSER_VERSION;
+const _: () = assert!(GARMIN_PARSER_VERSION == crate::fit_ingest::PARSER_VERSION);
 
 #[derive(Clone, Copy)]
 pub struct ReadReplayInput<'a> {

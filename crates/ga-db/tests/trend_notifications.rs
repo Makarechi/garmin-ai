@@ -7,7 +7,7 @@ use ga_db::{
     proactive_control::{
         DiaryQuestionOutcome, NotificationExclusions, NotificationPolicy, ProactiveControlError,
     },
-    replay::GARMIN_PARSER_VERSION,
+    replay::{GARMIN_PARSER_VERSION, JSON_PARSER_VERSION},
 };
 use ga_domain::timestamp::StoredInstant;
 use sqlx::{ConnectOptions, PgPool, postgres::PgConnectOptions};
@@ -111,7 +111,7 @@ async fn empty_polls_skip_archive_reads_and_candidates_keep_the_replay_gate()
          VALUES($1,'garmin_connect','sleep','2026-11-28','synthetic','{}','fixture/sleep.json',$2,'captured')",
     )
     .bind(source)
-    .bind(GARMIN_PARSER_VERSION - 1)
+    .bind(JSON_PARSER_VERSION - 1)
     .execute(&pool)
     .await?;
     assert!(!database.replay_status(GARMIN_PARSER_VERSION).await?.ready);
@@ -136,7 +136,7 @@ async fn empty_polls_skip_archive_reads_and_candidates_keep_the_replay_gate()
 
     sqlx::query("UPDATE source_payloads SET parser_version=$2 WHERE id=$1")
         .bind(source)
-        .bind(GARMIN_PARSER_VERSION)
+        .bind(JSON_PARSER_VERSION)
         .execute(&pool)
         .await?;
     let period = |start, end| {

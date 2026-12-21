@@ -42,7 +42,7 @@ async fn rebuilds_calendar_projections_from_verified_archives() -> Result<(), Bo
         authenticated_fingerprint: &fingerprint,
         source_id: id,
         configured_timezone: "America/New_York",
-        target_parser_version: 9,
+        target_parser_version: ga_db::replay::GARMIN_PARSER_VERSION,
         max_json_bytes: 512_000,
         max_fit_bytes: 100 * 1024 * 1024,
     };
@@ -62,7 +62,7 @@ async fn rebuilds_calendar_projections_from_verified_archives() -> Result<(), Bo
     ));
     let state: (i32, Option<i32>, bool) = sqlx::query_as(
         "SELECT parser_version, (SELECT steps FROM health_days WHERE day='2026-10-29'),
-            EXISTS (SELECT 1 FROM app_state WHERE key=concat('replay:', $1::uuid::text, ':9'))
+            EXISTS (SELECT 1 FROM app_state WHERE key=concat('replay:', $1::uuid::text, ':10'))
          FROM source_payloads WHERE id=$1",
     )
     .bind(forced)

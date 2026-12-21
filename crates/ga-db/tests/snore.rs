@@ -1,8 +1,9 @@
 use ga_archive::{Archive, PutLimits};
 use ga_db::{
     Database,
-    fit_ingest::{FitIngestOutcome, LegacyFitCapture},
+    fit_ingest::{FitIngestOutcome, FitReplayOutcome, LegacyFitCapture},
     proactive_control::snore::PhotoOutcome,
+    replay::{GARMIN_PARSER_VERSION, ReadReplayInput, ReplaySelection, ReplaySkip},
 };
 use ga_domain::{event_input::source_calendar_date, timestamp::StoredInstant};
 use ga_fit::{ExportLimits, MAX_FIT_BYTES};
@@ -210,6 +211,62 @@ async fn snore_ingest_local_dates_pairing_and_dedup() -> Result<(), Box<dyn Erro
         )
         .await?;
     assert_eq!(range["rows"], json!([]));
+    // Simulate an export with developer identity previously normalized as
+    // ordinary activity messages. Rebuild only its FIT projection offline.
+    let source_id: Uuid = sqlx::query_scalar(
+        "UPDATE source_payloads SET parser_version=9 WHERE endpoint='activity_fit' AND source_key='2' RETURNING id",
+    ).fetch_one(&inspect).await?;
+    sqlx::query("UPDATE activities SET details=details-'snore_session' WHERE id='2'")
+        .execute(&inspect)
+        .await?;
+    sqlx::query("UPDATE activity_parts SET kind='fit_session',payload='{}' WHERE activity_id='2'")
+        .execute(&inspect)
+        .await?;
+    sqlx::query("INSERT INTO source_payloads(id,source,endpoint,source_key,payload_hash,archive_key,parser_version,status,payload)
+         VALUES(gen_random_uuid(),'garmin_connect','daily','2026-10-25',repeat('a',64),'synthetic',9,'normalized','{}')")
+        .execute(&inspect).await?;
+    let page = db
+        .replay_source_page(ReplaySelection {
+            authenticated_fingerprint: &account,
+            target_parser_version: GARMIN_PARSER_VERSION,
+            after: None,
+        })
+        .await?;
+    assert_eq!(page.sources.len(), 1);
+    assert_eq!(page.sources[0].id, source_id);
+    assert!(page.sources[0].canonical);
+    let input = ReadReplayInput {
+        authenticated_fingerprint: &account,
+        source_id,
+        target_parser_version: GARMIN_PARSER_VERSION,
+        configured_timezone: "UTC",
+        max_json_bytes: 0,
+        max_fit_bytes: MAX_FIT_BYTES,
+    };
+    assert_eq!(
+        db.replay_fit(input, archive.clone(), read, || false)
+            .await?,
+        FitReplayOutcome::Applied(FitIngestOutcome::Normalized { rows: 1 })
+    );
+    assert!(
+        sqlx::query_scalar::<_, bool>(
+            "SELECT a.details->>'snore_session'=p.payload->>'idempotency_key' FROM activities a
+         JOIN activity_parts p ON a.id=p.activity_id WHERE a.id='2' AND p.kind='fit_snore_night'",
+        )
+        .fetch_one(&inspect)
+        .await?
+    );
+    assert_eq!(
+        db.replay_fit(input, archive.clone(), read, || false)
+            .await?,
+        FitReplayOutcome::Skipped(ReplaySkip::Unchanged)
+    );
+    assert!(db.replay_status(GARMIN_PARSER_VERSION).await?.ready);
+    assert!(
+        db.claim_snore_photo("primary", 123, &policy, timestamp)
+            .await?
+            .is_none()
+    );
     if let Ok(path) = env::var("GA_SNORE_FIT") {
         ingest("6", std::fs::read(path)?, true).await?;
         assert!(
