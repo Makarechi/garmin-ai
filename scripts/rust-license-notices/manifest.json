@@ -1,9 +1,10 @@
 [
   {
-    "source": "https://github.com/Stranger6667/jsonschema/tree/0e82636fde8b2afb5e712ede6c261166ea10fc17",
+    "source": "https://github.com/Stranger6667/jsonschema/tree/37f9b146aef84fc790b8482a0d24fbeadfe12933",
     "packages": {
-      "jsonschema-regex": "0.61.2",
-      "jsonschema-value": "0.61.2"
+      "jsonschema-graph": "0.65.0",
+      "jsonschema-regex": "0.65.0",
+      "jsonschema-value": "0.65.0"
     },
     "files": {
       "jsonschema/LICENSE": "117829c3ca21efb132d81a44b55363d395ab8eea18526873bc828da4c0e5f038"
