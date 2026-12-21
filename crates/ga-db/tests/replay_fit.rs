@@ -50,7 +50,7 @@ async fn restores_verified_fit_parts_without_live_collection() -> Result<(), Box
         let input = ReadReplayInput {
             authenticated_fingerprint: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             source_id: id,
-            target_parser_version: ga_db::replay::GARMIN_PARSER_VERSION,
+            target_parser_version: 9,
             configured_timezone: "America/New_York",
             max_json_bytes: 0,
             max_fit_bytes: MAX_FIT_BYTES,
@@ -74,7 +74,7 @@ async fn restores_verified_fit_parts_without_live_collection() -> Result<(), Box
             ));
             let exists: bool =
                 sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM app_state WHERE key=$1)")
-                    .bind(format!("replay:{id}:10"))
+                    .bind(format!("replay:{id}:9"))
                     .fetch_one(&inspect)
                     .await?;
             assert!(!exists);

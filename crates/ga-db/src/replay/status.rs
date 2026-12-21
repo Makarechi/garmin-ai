@@ -92,7 +92,7 @@ pub(crate) async fn projection_pending(
     .bind(Option::<i64>::None)
     .bind(Option::<&[Uuid]>::None)
     .bind(false)
-    .bind(super::json_target(target))
+    .bind(super::fit_target(target))
     .fetch_one(&mut **txn)
     .await
 }

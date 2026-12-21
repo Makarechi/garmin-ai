@@ -56,8 +56,9 @@ use sqlx::{PgPool, Postgres, Transaction};
 use time::{Date, Month, OffsetDateTime};
 
 use crate::{
-    Database, ReadinessError, check_readiness,
-    replay::GARMIN_PARSER_VERSION,
+    Database, ReadinessError,
+    activity_documents::PARSER_VERSION,
+    check_readiness,
     replay::{REPLAY_MUTATION_LOCK, projection_pending},
 };
 
@@ -323,7 +324,7 @@ async fn require_current_projection(
     if !locked {
         return Err(HealthAnalysisError::Storage(ReadinessError::Unavailable));
     }
-    if projection_pending(txn, GARMIN_PARSER_VERSION).await? {
+    if projection_pending(txn, PARSER_VERSION).await? {
         return Err(HealthAnalysisError::ReplayPending);
     }
     Ok(())

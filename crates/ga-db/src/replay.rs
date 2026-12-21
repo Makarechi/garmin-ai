@@ -11,8 +11,8 @@ pub use calendar::{
 pub(crate) use calendar::{HEALTH_CALENDAR_ENDPOINTS, HEALTH_INTRADAY_ENDPOINTS};
 pub use dispatch::{ReplayJobOutcome, ReplayJobResult, ReplayWorkerError, RunReplayJob};
 pub use input::{
-    GARMIN_PARSER_VERSION, JSON_PARSER_VERSION, PreparedReplay, ReadReplayInput, ReplayContent,
-    ReplayInput, ReplayInputError, ReplayReplacement, ReplaySkip,
+    GARMIN_PARSER_VERSION, PreparedReplay, ReadReplayInput, ReplayContent, ReplayInput,
+    ReplayInputError, ReplayReplacement, ReplaySkip,
 };
 pub(crate) use input::{authorize_replay, fit_clock, read_input, require_parser};
 pub use queue::{ReplaySchedule, ScheduleReplay};
@@ -142,11 +142,12 @@ async fn source_page(
     select_sources(txn, target, after, ids, false).await
 }
 
-// Earlier releases used the same target for both formats. Keep explicit
-// rollback selections exact, and avoid replaying unchanged JSON archives.
-fn json_target(target: i32) -> i32 {
+// Keep the durable queue compatible with pending JSON jobs in older backups.
+// Map this release's queue target to its independent FIT projection version.
+// Explicit selections of other generations retain their original semantics.
+fn fit_target(target: i32) -> i32 {
     if target == GARMIN_PARSER_VERSION {
-        JSON_PARSER_VERSION
+        crate::fit_ingest::PARSER_VERSION
     } else {
         target
     }
@@ -175,7 +176,7 @@ pub(crate) async fn select_sources(
         .bind(SCAN_LIMIT)
         .bind(ids)
         .bind(include_current)
-        .bind(json_target(target))
+        .bind(fit_target(target))
         .fetch_all(&mut **txn)
         .await?;
     let next_after = if i64::try_from(rows.len()) == Ok(SCAN_LIMIT) {

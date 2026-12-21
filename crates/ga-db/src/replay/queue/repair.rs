@@ -10,6 +10,8 @@ use crate::replay::{ReplaySelectionError, SCAN_LIMIT, source_page};
 
 const REPAIR_CURSOR_KEY: &str = "replay:repair_scan_cursor";
 const REPAIR_VERSION: i32 = 2;
+// Give exhausted FIT jobs one fresh retry cycle after the FIT-only upgrade.
+const FIT_REPAIR_VERSION: i32 = 3;
 type JobRow = (
     Uuid,
     Option<String>,
@@ -17,6 +19,7 @@ type JobRow = (
     Option<i32>,
     Option<i32>,
     Option<i32>,
+    bool,
     bool,
 );
 
@@ -61,20 +64,25 @@ pub(super) async fn repair_jobs(
         .collect();
     let mut repaired = 0;
     let mut last_repaired = last_scanned;
-    for (id, raw_ref, status, repair, known_parser, stored_parser, obsolete) in entries {
+    for (id, raw_ref, status, repair, known_parser, stored_parser, obsolete, fit) in entries {
+        let repair_version = if fit {
+            FIT_REPAIR_VERSION
+        } else {
+            REPAIR_VERSION
+        };
         let remains = raw_ref
             .as_deref()
             .and_then(|raw| raw.parse::<Uuid>().ok())
             .is_some_and(|raw| canonical.contains(&raw));
         if !(status == "done"
-            || repair != Some(REPAIR_VERSION)
+            || repair != Some(repair_version)
             || stored_parser.is_some_and(|parser| known_parser != Some(parser)))
             || !(remains || obsolete)
         {
             continue;
         }
         let metadata =
-            json!({"repair_version": REPAIR_VERSION, "repair_parser_version": stored_parser});
+            json!({"repair_version": repair_version, "repair_parser_version": stored_parser});
         let changed = sqlx::query(
             "WITH available AS (
                  SELECT id FROM jobs WHERE id = $1 AND status IN ('done','failed')
@@ -129,7 +137,8 @@ async fn scan(
                      THEN (job.payload->>'repair_version')::int END,
                 CASE WHEN pg_input_is_valid(job.payload->>'repair_parser_version','integer')
                      THEN (job.payload->>'repair_parser_version')::int END, raw.parser_version,
-                coalesce(marker.value->>'status'='obsolete_target', false)
+                coalesce(marker.value->>'status'='obsolete_target', false),
+                coalesce(raw.endpoint='activity_fit',false)
          FROM candidates AS job
          LEFT JOIN source_payloads AS raw ON raw.id = CASE
              WHEN job.payload->>'raw_ref' ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'

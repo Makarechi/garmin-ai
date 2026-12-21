@@ -461,7 +461,7 @@ async fn publishes_multilingual_capability_answers_and_provider_errors()
             continue;
         }
         if matches!(question, STRESS_EN | STRESS_ES) {
-            let parser = ga_db::replay::JSON_PARSER_VERSION;
+            let parser = ga_db::replay::GARMIN_PARSER_VERSION;
             if question == STRESS_EN {
                 // Finish the unrelated replay, then fail the current-version sample owner.
                 sqlx::query(
@@ -489,12 +489,7 @@ async fn publishes_multilingual_capability_answers_and_provider_errors()
                 .execute(&pool)
                 .await?;
             }
-            assert!(
-                database
-                    .replay_status(ga_db::replay::GARMIN_PARSER_VERSION)
-                    .await?
-                    .ready
-            );
+            assert!(database.replay_status(parser).await?.ready);
             assert_eq!(
                 database
                     .dispatch_telegram_outbox_reply(destination(), 42, claim, &[], |_| async {
@@ -636,7 +631,7 @@ async fn seed_sleep_review(pool: &PgPool, today: time::Date) -> Result<(), sqlx:
         FROM nights",
     )
     .bind(today)
-    .bind(ga_db::replay::JSON_PARSER_VERSION)
+    .bind(ga_db::replay::GARMIN_PARSER_VERSION)
     .execute(pool)
     .await?;
     Ok(())
@@ -656,6 +651,6 @@ async fn seed_stress(pool: &PgPool) -> Result<(), sqlx::Error> {
          SELECT (day::date + clock::time) AT TIME ZONE 'Europe/Bratislava',day::date,
                 'stress_score','garmin_connect',score,'score','observed',raw.id,'{}'
          FROM readings JOIN raw ON raw.source_key=day",
-    ).bind(ga_db::replay::JSON_PARSER_VERSION).execute(pool).await?;
+    ).bind(ga_db::replay::GARMIN_PARSER_VERSION).execute(pool).await?;
     Ok(())
 }

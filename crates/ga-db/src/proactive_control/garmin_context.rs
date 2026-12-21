@@ -7,7 +7,7 @@ use time::OffsetDateTime;
 
 use super::ProactiveControlError;
 use crate::{
-    Database, garmin_integration::garmin_pause, replay::GARMIN_PARSER_VERSION,
+    Database, activity_documents::PARSER_VERSION, garmin_integration::garmin_pause,
     replay::projection_pending,
 };
 
@@ -60,7 +60,7 @@ pub(super) async fn availability_in(
     if pending {
         return Ok(WaitingForSync);
     }
-    if projection_pending(txn, GARMIN_PARSER_VERSION).await? {
+    if projection_pending(txn, PARSER_VERSION).await? {
         return Ok(Withheld);
     }
     let mut failed = sqlx::query_as::<_, (OffsetDateTime, Option<String>)>(

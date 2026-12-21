@@ -46,7 +46,7 @@ async fn restores_only_fields_still_owned_by_the_verified_activity_source()
         let input = ReadReplayInput {
             authenticated_fingerprint: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             source_id: id,
-            target_parser_version: ga_db::replay::GARMIN_PARSER_VERSION,
+            target_parser_version: 9,
             configured_timezone: "America/New_York",
             max_json_bytes: 524_288,
             max_fit_bytes: 0,

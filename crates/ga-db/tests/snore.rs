@@ -3,7 +3,10 @@ use ga_db::{
     Database,
     fit_ingest::{FitIngestOutcome, FitReplayOutcome, LegacyFitCapture},
     proactive_control::snore::PhotoOutcome,
-    replay::{GARMIN_PARSER_VERSION, ReadReplayInput, ReplaySelection, ReplaySkip},
+    replay::{
+        GARMIN_PARSER_VERSION, ReadReplayInput, ReplayJobOutcome, ReplaySelection, ReplaySkip,
+        RunReplayJob,
+    },
 };
 use ga_domain::{event_input::source_calendar_date, timestamp::StoredInstant};
 use ga_fit::{ExportLimits, MAX_FIT_BYTES};
@@ -243,11 +246,52 @@ async fn snore_ingest_local_dates_pairing_and_dedup() -> Result<(), Box<dyn Erro
         max_json_bytes: 0,
         max_fit_bytes: MAX_FIT_BYTES,
     };
+    // A previous parser may already have exhausted this job's retries.
+    let replay_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO jobs(id,kind,payload,dedup_key,run_at,status,attempts)
+        VALUES($1,'raw_replay',$2::jsonb,$3,now(),'failed',8)",
+    )
+    .bind(replay_id)
+    .bind(
+        json!({"account":account,"raw_ref":source_id.to_string(),"target_version":9,
+            "backfill":true,"repair_version":2,"repair_parser_version":9})
+        .to_string(),
+    )
+    .bind(format!("raw-replay:{source_id}:9"))
+    .execute(&inspect)
+    .await?;
+    assert!(!db.replay_status(GARMIN_PARSER_VERSION).await?.ready);
+    let schedule = db.schedule_bound_replay(timestamp).await?;
+    assert_eq!((schedule.repaired, schedule.queued), (1, 0));
+    let lease = db
+        .claim_replay_job(OffsetDateTime::now_utc().try_into()?, 60)
+        .await?
+        .ok_or("replay not scheduled")?;
+    assert_eq!(lease.id(), replay_id);
+    let result = db
+        .run_replay_job(
+            RunReplayJob {
+                lease: &lease,
+                configured_timezone: "UTC",
+                max_json_bytes: 0,
+                fit_limits: read,
+            },
+            archive.clone(),
+            || false,
+        )
+        .await?;
     assert_eq!(
-        db.replay_fit(input, archive.clone(), read, || false)
-            .await?,
-        FitReplayOutcome::Applied(FitIngestOutcome::Normalized { rows: 1 })
+        result.replay,
+        ReplayJobOutcome::Fit(FitReplayOutcome::Applied(FitIngestOutcome::Normalized {
+            rows: 1
+        }))
     );
+    let status = db.replay_status(GARMIN_PARSER_VERSION).await?;
+    assert!(status.ready);
+    assert_eq!(status.outcomes.get("normalized"), Some(&1));
+    let repeat = db.schedule_bound_replay(timestamp).await?;
+    assert_eq!((repeat.repaired, repeat.queued), (0, 0));
     assert!(
         sqlx::query_scalar::<_, bool>(
             "SELECT a.details->>'snore_session'=p.payload->>'idempotency_key' FROM activities a

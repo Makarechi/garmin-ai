@@ -12,9 +12,10 @@ use uuid::Uuid;
 
 use super::{HealthAnalysisError, HealthPeriod, owner_timezone, period_comparison};
 use crate::{
-    Database, check_readiness,
+    Database,
+    activity_documents::PARSER_VERSION,
+    check_readiness,
     garmin_integration::garmin_pause,
-    replay::GARMIN_PARSER_VERSION,
     replay::{REPLAY_MUTATION_LOCK, projection_pending},
     share_policy::OWNER_ONBOARDING_LOCK,
 };
@@ -124,7 +125,7 @@ impl Database {
             )
             .fetch_one(&mut *txn)
             .await?;
-            if sync_busy || projection_pending(&mut txn, GARMIN_PARSER_VERSION).await? {
+            if sync_busy || projection_pending(&mut txn, PARSER_VERSION).await? {
                 return Ok(false);
             }
             let timezone = owner_timezone(&mut txn, configured_timezone).await?;

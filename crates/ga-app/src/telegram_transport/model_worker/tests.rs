@@ -764,7 +764,7 @@ async fn seed_sleep_timing(pool: &PgPool) -> Result<(), Box<dyn Error>> {
     sqlx::query("INSERT INTO source_payloads(id,source,endpoint,source_key,payload_hash,archive_key,payload,fetched_at,parser_version,status)
         VALUES($1,'garmin_connect','sleep',$2,$3,'synthetic/sleep.json',$4::jsonb,$5,$6,'normalized')")
         .bind(source).bind(SLEEP_DAY).bind(&hash).bind(payload.to_string()).bind(end)
-        .bind(ga_db::replay::JSON_PARSER_VERSION)
+        .bind(ga_db::replay::GARMIN_PARSER_VERSION)
         .execute(&mut *txn).await?;
     sqlx::query("INSERT INTO app_state(key,value) VALUES($1,$2::jsonb)")
         .bind(format!("ingest:garmin_connect:sleep:{SLEEP_DAY}"))

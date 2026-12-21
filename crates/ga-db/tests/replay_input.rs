@@ -116,7 +116,7 @@ async fn resolves_original_archive_input_without_writing() -> Result<(), Box<dyn
         authenticated_fingerprint: &fingerprint,
         source_id: id,
         configured_timezone: "America/New_York",
-        target_parser_version: ga_db::replay::GARMIN_PARSER_VERSION,
+        target_parser_version: 9,
         max_json_bytes: 1,
         max_fit_bytes: 1,
     };
@@ -130,7 +130,7 @@ async fn resolves_original_archive_input_without_writing() -> Result<(), Box<dyn
         authenticated_fingerprint: &different_fingerprint,
         source_id: id,
         configured_timezone: "America/New_York",
-        target_parser_version: ga_db::replay::GARMIN_PARSER_VERSION,
+        target_parser_version: 9,
         max_json_bytes: 1,
         max_fit_bytes: 1,
     };

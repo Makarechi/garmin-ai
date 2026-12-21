@@ -40,7 +40,7 @@ async fn restores_activity_parts_from_verified_bytes() -> Result<(), Box<dyn Err
         let request = ReadReplayInput {
             authenticated_fingerprint: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             source_id: raw,
-            target_parser_version: ga_db::replay::GARMIN_PARSER_VERSION,
+            target_parser_version: 9,
             configured_timezone: "America/New_York",
             max_json_bytes: 524_288,
             max_fit_bytes: 0,

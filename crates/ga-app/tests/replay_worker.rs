@@ -152,7 +152,7 @@ async fn plans_and_restores_the_archive_from_the_cli() -> Result<(), Box<dyn Err
     sqlx::query("UPDATE jobs SET status='running',lease_token=gen_random_uuid(),
         lease_until=clock_timestamp()-interval '1 second',
         payload=payload || jsonb_build_object('repair_version','invalid','repair_parser_version','invalid')
-        WHERE dedup_key=concat('raw-replay:',$1::uuid,':10')")
+        WHERE dedup_key=concat('raw-replay:',$1::uuid,':9')")
         .bind(capture.id).execute(&inspect).await?;
     sqlx::query("UPDATE source_payloads SET parser_version=8 WHERE id=$1")
         .bind(capture.id)
@@ -292,7 +292,7 @@ async fn plans_and_restores_the_archive_from_the_cli() -> Result<(), Box<dyn Err
         .await?;
     sqlx::query(
         "UPDATE jobs SET status='pending',run_at=clock_timestamp(),completed_at=NULL
-         WHERE dedup_key=concat('raw-replay:',$1::uuid,':10')",
+         WHERE dedup_key=concat('raw-replay:',$1::uuid,':9')",
     )
     .bind(delayed.id)
     .execute(&mut *unavailable)
@@ -366,7 +366,7 @@ fn command(url: &str, path: &Path) -> Command {
 async fn result(pool: &PgPool, raw: Uuid) -> Result<(i32, String, i32, Option<i32>), sqlx::Error> {
     sqlx::query_as("SELECT job.attempts,job.status,raw.parser_version,
            (SELECT steps FROM health_days WHERE day='2026-10-21')
-         FROM source_payloads AS raw JOIN jobs AS job ON job.dedup_key=concat('raw-replay:',raw.id,':10')
+         FROM source_payloads AS raw JOIN jobs AS job ON job.dedup_key=concat('raw-replay:',raw.id,':9')
          WHERE raw.id=$1")
         .bind(raw).fetch_one(pool).await
 }
